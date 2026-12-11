@@ -8,7 +8,7 @@ import {
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
   Trophy, ArrowUpRight, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
-  Link, MessageCircle, Cloud, Loader2, Sparkles, FileUp
+  Link, MessageCircle, Cloud, Loader2, Sparkles, FileUp, ChevronUp, ChevronDown
 } from 'lucide-react';
 
 import { initializeApp } from "firebase/app";
@@ -361,6 +361,8 @@ function App() {
   const [aiCategories, setAiCategories] = useState(4);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  // Aviso de revisión tras generar con IA: { unchecked } o null.
+  const [aiReview, setAiReview] = useState(null);
 
   // Comentarios / Guestbook
   const [comments, setComments] = useState([]);
@@ -768,7 +770,8 @@ function App() {
     if (!user) return;
     setIsSaving(true);
 
-    const newCustomCategories = JSON.parse(JSON.stringify(editingCategories));
+    // "check" es solo una marca del editor (pregunta de IA por revisar); no se guarda.
+    const newCustomCategories = JSON.parse(JSON.stringify(editingCategories, (k, v) => (k === 'check' ? undefined : v)));
 
     try {
       let code = boardCode;
@@ -840,17 +843,18 @@ function App() {
       const stamp = Date.now();
       const cats = data.categories.map((c, ci) => ({
         name: c.name,
-        questions: c.questions.map((q, qi) => ({ id: `${stamp}-${ci}-${qi}`, points: q.points, q: q.q, a: q.a, answered: false })),
+        questions: c.questions.map((q, qi) => ({ id: `${stamp}-${ci}-${qi}`, points: q.points, q: q.q, a: q.a, answered: false, ...(q.check ? { check: true } : {}) })),
       }));
       setEditingCategories(cats);
       setActiveEditCatIndex(0);
       setBoardCode('');
       setEditKey(null);
       setAiFile(null);
-      track('ai_generate_done', { seconds: Math.round((Date.now() - startedAt) / 1000), categories: cats.length, truncated: Boolean(data.truncated) });
+      setAiReview({ unchecked: Number(data.unchecked) || 0 });
+      track('ai_generate_done', { seconds: Math.round((Date.now() - startedAt) / 1000), categories: cats.length, unchecked: Number(data.unchecked) || 0, truncated: Boolean(data.truncated) });
       showToast('success', data.truncated
-        ? 'Listo. Tu temario era largo y usamos solo la primera parte: revisa las preguntas y guárdalo.'
-        : 'Listo. Revisa las preguntas, corrige lo que haga falta y guárdalo.');
+        ? 'Listo. Tu temario era largo y usamos solo la primera parte. Revisa las preguntas antes de guardar.'
+        : 'Listo. Revisa las preguntas antes de guardar.');
     } catch (err) {
       setAiError(err.message || 'No se pudo generar el tablero.');
       track('ai_generate_failed', { message: String(err.message || '').slice(0, 120) });
@@ -930,6 +934,29 @@ function App() {
   const handleUpdateQuestion = (qIndex, field, value) => {
     const updated = [...editingCategories];
     updated[activeEditCatIndex].questions[qIndex][field] = value;
+    setEditingCategories(updated);
+  };
+
+  // Sube o baja una pregunta: los puntos se quedan en su fila, se mueve el contenido.
+  const handleMoveQuestion = (qIndex, dir) => {
+    const to = qIndex + dir;
+    const qs = editingCategories[activeEditCatIndex].questions;
+    if (to < 0 || to >= qs.length) return;
+    const updated = editingCategories.map((c, ci) => (ci !== activeEditCatIndex ? c : {
+      ...c,
+      questions: c.questions.map((q, i) => {
+        if (i !== qIndex && i !== to) return q;
+        const src = c.questions[i === qIndex ? to : qIndex];
+        const { check, ...rest } = { ...q, q: src.q, a: src.a, check: src.check };
+        return check ? { ...rest, check } : rest;
+      }),
+    }));
+    setEditingCategories(updated);
+  };
+
+  const handleClearCheck = (qIndex) => {
+    const updated = [...editingCategories];
+    delete updated[activeEditCatIndex].questions[qIndex].check;
     setEditingCategories(updated);
   };
 
@@ -1939,8 +1966,8 @@ function App() {
               <div className="flex items-start gap-4 mb-5">
                 <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={28} /></div>
                 <div>
-                  <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Arma el tablero con tu temario</h2>
-                  <p className="font-bold text-sm md:text-base">Sube tu temario en PDF o Word y la IA te propone las categorías y las preguntas, de la más fácil (100) a la más difícil (500). Luego las revisas y corriges aquí abajo.</p>
+                  <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Sube tu cuestionario</h2>
+                  <p className="font-bold text-sm md:text-base">Sube tu cuestionario en PDF o Word, con preguntas y sus respuestas, y te lo acomodamos en un tablero: categorías y preguntas de la más fácil (100) a la más difícil (500). Si solo tienes tu temario, también funciona.</p>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
@@ -1979,9 +2006,27 @@ function App() {
                   {aiLoading ? <><Loader2 size={18} className="animate-spin" /> Armando…</> : <>Generar tablero</>}
                 </button>
               </div>
-              {aiLoading && <p className="mt-4 font-bold">Leyendo tu temario y escribiendo preguntas. Tarda entre 20 y 60 segundos.</p>}
+              {aiLoading && <p className="mt-4 font-bold">Leyendo tu documento y acomodando las preguntas. Tarda entre 10 y 40 segundos.</p>}
               {aiError && <p className="mt-4 bg-white border-4 border-black px-4 py-3 font-bold text-[#ff3366]">{aiError}</p>}
-              <p className="mt-4 text-xs font-bold uppercase tracking-widest">Ojo: reemplaza las preguntas que tengas en el editor. La IA se puede equivocar, revisa antes de jugar.</p>
+              <p className="mt-4 text-xs font-bold uppercase tracking-widest">Ojo: reemplaza las preguntas que tengas en el editor. Hacemos lo mejor posible con tu documento, pero tú revisas antes de jugar.</p>
+            </section>
+          )}
+
+          {aiReview && (
+            <section role="status" className="bg-white border-4 border-[#ff3366] p-5 md:p-6 mb-8 shadow-[8px_8px_0px_0px_rgba(255,51,102,1)] flex gap-4 items-start">
+              <div className="bg-[#ff3366] text-white border-4 border-black p-2 shrink-0"><AlertTriangle size={24} /></div>
+              <div className="flex-1">
+                <h3 className="font-black text-lg md:text-xl uppercase tracking-tighter leading-none mb-2">Revisa el tablero antes de jugar</h3>
+                <ul className="font-bold text-sm md:text-base space-y-1 list-disc pl-5">
+                  <li>Acomodamos estas preguntas lo mejor que pudimos con tu documento, pero se pueden colar errores. Si el documento venía incompleto o desordenado, las preguntas también.</li>
+                  <li>Lee cada pregunta y su respuesta, y corrige o borra lo que no te convenza.</li>
+                  <li>Usa las flechas para acomodarlas de la más fácil (100) a la más difícil (500).</li>
+                  {aiReview.unchecked > 0 && (
+                    <li className="text-[#ff3366]">{aiReview.unchecked === 1 ? 'Hay 1 pregunta marcada en rosa' : `Hay ${aiReview.unchecked} preguntas marcadas en rosa`}: no encontramos su respuesta en tu documento. Revísalas con más cuidado.</li>
+                  )}
+                </ul>
+              </div>
+              <button onClick={() => setAiReview(null)} aria-label="Cerrar aviso" className="shrink-0 border-2 border-black p-1 hover:bg-black hover:text-white"><X size={18} /></button>
             </section>
           )}
 
@@ -2067,10 +2112,14 @@ function App() {
 
               <div className="space-y-8">
                 {editingCategories[activeEditCatIndex].questions.map((q, qIndex) => (
-                  <div key={q.id} className="bg-[#faf9f6] border-4 border-black p-4 md:p-6 flex flex-col md:flex-row gap-6 group hover:shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] transition-shadow">
-                    <div className="shrink-0 flex items-center justify-center md:items-start">
+                  <div key={q.id} className={`border-4 p-4 md:p-6 flex flex-col md:flex-row gap-6 group hover:shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] transition-shadow ${q.check ? 'bg-[#ff3366]/10 border-[#ff3366]' : 'bg-[#faf9f6] border-black'}`}>
+                    <div className="shrink-0 flex md:flex-col items-center justify-center md:justify-start gap-2">
                       <div className="bg-black text-[#ffe600] font-black text-2xl px-6 py-3 border-4 border-black shadow-[6px_6px_0px_0px_rgba(255,230,0,1)]">
                         {q.points}
+                      </div>
+                      <div className="flex md:mt-2 gap-1">
+                        <button onClick={() => handleMoveQuestion(qIndex, -1)} disabled={qIndex === 0} aria-label="Subir pregunta (más fácil)" title="Subir (más fácil)" className="bg-white border-2 border-black p-1 hover:bg-[#ffe600] disabled:opacity-30 disabled:cursor-not-allowed"><ChevronUp size={18} /></button>
+                        <button onClick={() => handleMoveQuestion(qIndex, 1)} disabled={qIndex === editingCategories[activeEditCatIndex].questions.length - 1} aria-label="Bajar pregunta (más difícil)" title="Bajar (más difícil)" className="bg-white border-2 border-black p-1 hover:bg-[#ffe600] disabled:opacity-30 disabled:cursor-not-allowed"><ChevronDown size={18} /></button>
                       </div>
                     </div>
 
@@ -2095,6 +2144,13 @@ function App() {
                           className="w-full bg-white border-4 border-black font-bold px-4 py-3 text-base focus:outline-none focus:bg-[#00ff66]/10 resize-none transition-colors shadow-inner text-black"
                         />
                       </div>
+                      {q.check && (
+                        <div className="md:col-span-2 flex flex-wrap items-center gap-3 text-sm font-bold text-[#ff3366]">
+                          <AlertTriangle size={16} className="shrink-0" />
+                          <span className="flex-1 min-w-0">No encontramos esta respuesta en tu documento. Revísala antes de jugar.</span>
+                          <button onClick={() => handleClearCheck(qIndex)} className="bg-white text-black border-2 border-black px-3 py-1 uppercase text-xs tracking-widest hover:bg-black hover:text-white">Ya la revisé</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
