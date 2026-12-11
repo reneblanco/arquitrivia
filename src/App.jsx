@@ -563,6 +563,7 @@ function App() {
   const [customCategories, setCustomCategories] = useState(() => saved.customCategories || JSON.parse(JSON.stringify(PRELOADED_BOARDS[0].categories)));
 
   const [activeQuestion, setActiveQuestion] = useState(null);
+  const [turnIndex, setTurnIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
 
   // Modals
@@ -881,6 +882,7 @@ function App() {
     if (teams.length === 0) return;
     const cleanTeams = teams.map((t, i) => ({ ...t, name: t.name.trim() || `${PARTICIPANT_LABEL[teamMode]} ${i + 1}`, score: 0 }));
     setTeams(cleanTeams);
+    setTurnIndex(0);
     track('game_started', { board: selectedBoardId, mode: teamMode, participants: cleanTeams.length, custom: selectedBoardId === 'custom' });
 
     if (selectedBoardId === 'custom') {
@@ -926,8 +928,12 @@ function App() {
     setIsTimerRunning(false);
   };
 
+  // Por turnos: el equipo en turno contesta. Acierta suma; falla o no contesta, resta.
+  const currentTeam = teams.length ? teams[turnIndex % teams.length] : null;
   const handleAwardPoints = (teamId, pointsToAdd) => {
     setTeams(teams.map(t => t.id === teamId ? { ...t, score: t.score + pointsToAdd } : t));
+    track('question_scored', { points: activeQuestion?.points, correct: pointsToAdd > 0 });
+    setTurnIndex((i) => (i + 1) % Math.max(teams.length, 1));
     markQuestionAnswered();
   };
 
@@ -1351,7 +1357,7 @@ function App() {
                     <Trophy size={32} strokeWidth={3} />
                   </div>
                   <h3 className="text-2xl font-black mb-4 uppercase">3. Compite</h3>
-                  <p className="font-medium text-gray-600 leading-relaxed">Cada equipo elige casilla. Veinte segundos para responder. Aciertan, suman. Fallan, restan. Tú revelas la respuesta y asignas puntos con un clic. Una hora vuela.</p>
+                  <p className="font-medium text-gray-600 leading-relaxed">Por turnos, cada equipo elige casilla. Veinte segundos para responder. Aciertan, suman. Fallan o se quedan callados, restan. Tú revelas la respuesta y asignas puntos con un clic. Una hora vuela.</p>
                 </div>
               </div>
             </div>
@@ -1373,7 +1379,7 @@ function App() {
                     <div>
                       <h3 className="text-2xl font-black uppercase mb-2">Acierta o castiga</h3>
                       <p className="font-medium text-gray-700 leading-relaxed text-lg">
-                        Suma quien acierta. <strong className="text-[#ff3366]">Resta</strong> quien intenta y falla. Quien se queda callado, ni gana ni pierde. Sí, esto cambia todo el cálculo de cuándo conviene levantar la mano.
+                        Se juega por turnos: el equipo en turno elige la casilla y <strong>tiene que contestar</strong>. Si acierta, suma. Si falla o se queda callado, <strong className="text-[#ff3366]">resta</strong>. Así que nada de quemar la de 500 quedándose callado: si la eliges, te la juegas.
                       </p>
                     </div>
                   </div>
@@ -1382,7 +1388,7 @@ function App() {
                     <div>
                       <h3 className="text-2xl font-black uppercase mb-2">El reloj no perdona</h3>
                       <p className="font-medium text-gray-700 leading-relaxed text-lg">
-                        <strong>Veinte segundos</strong> por pregunta para debatir, dudar, gritar la respuesta. Si llega a cero sin respuesta, el equipo pierde el turno — pero no pierde puntos.
+                        <strong>Veinte segundos</strong> por pregunta para debatir, dudar, gritar la respuesta. Si llega a cero sin respuesta, cuenta como error: se restan los puntos y pasa el turno.
                       </p>
                     </div>
                   </div>
@@ -2531,13 +2537,13 @@ function App() {
               <div className="flex gap-4 items-start">
                 <div className="bg-[#00ff66] border-4 border-black w-10 h-10 shrink-0 flex items-center justify-center font-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">1</div>
                 <p className="font-medium text-gray-700 leading-relaxed pt-1">
-                  <strong>Acierta o castiga.</strong> Suma quien acierta. Resta quien intenta y falla. Quien se queda callado, ni gana ni pierde.
+                  <strong>Acierta o castiga.</strong> Por turnos: el equipo en turno elige y tiene que contestar. Acierta, suma. Falla o se queda callado, resta.
                 </p>
               </div>
               <div className="flex gap-4 items-start">
                 <div className="bg-[#00d0ff] border-4 border-black w-10 h-10 shrink-0 flex items-center justify-center font-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">2</div>
                 <p className="font-medium text-gray-700 leading-relaxed pt-1">
-                  <strong>El reloj no perdona.</strong> 20 segundos por pregunta. Si llega a cero sin respuesta, el equipo pierde el turno — pero no pierde puntos.
+                  <strong>El reloj no perdona.</strong> 20 segundos por pregunta. Si llega a cero sin respuesta, cuenta como error: resta y pasa el turno.
                 </p>
               </div>
               <div className="flex gap-4 items-start">
@@ -2572,8 +2578,8 @@ function App() {
       <header className="relative z-10 border-b-4 border-black bg-white px-4 md:px-6 py-3 flex justify-between items-center shadow-[0px_4px_0px_0px_rgba(0,0,0,1)] shrink-0">
         <div className="flex gap-4 overflow-x-auto hide-scrollbar flex-1 items-center justify-start md:justify-center pr-4">
           {teams.map(t => (
-            <div key={t.id} className="flex flex-col items-center bg-white px-4 md:px-6 py-2 border-4 border-black min-w-[120px] md:min-w-[140px] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] shrink-0">
-              <span className="text-[10px] font-black uppercase tracking-widest truncate w-full text-center mb-1">{t.name}</span>
+            <div key={t.id} aria-current={currentTeam?.id === t.id ? 'true' : undefined} className={`flex flex-col items-center px-4 md:px-6 py-2 border-4 border-black min-w-[120px] md:min-w-[140px] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] shrink-0 ${currentTeam?.id === t.id ? 'bg-[#ffe600] -translate-y-1' : 'bg-white'}`}>
+              <span className="text-[10px] font-black uppercase tracking-widest truncate w-full text-center mb-1">{currentTeam?.id === t.id ? `▶ Turno · ${t.name}` : t.name}</span>
               <span className="text-2xl md:text-3xl font-black">{t.score}</span>
             </div>
           ))}
@@ -2676,6 +2682,11 @@ function App() {
 
               {!showAnswer ? (
                 <>
+                  {currentTeam && (
+                    <div className="inline-block bg-[#ffe600] border-4 border-black px-5 py-2 font-black text-xl md:text-2xl uppercase tracking-wide mb-8 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                      Contesta: {currentTeam.name}
+                    </div>
+                  )}
                   {timeLeft === 0 && (
                     <div className="text-[#ff3366] font-black text-3xl uppercase tracking-widest mb-8 animate-bounce">
                       ¡TIEMPO AGOTADO!
@@ -2696,40 +2707,33 @@ function App() {
                   </div>
 
                   <div className="bg-[#faf9f6] border-4 border-black p-8 max-w-5xl mx-auto shadow-inner">
-                    <h3 className="text-black font-black mb-6 uppercase tracking-widest text-lg">Asignar Puntos</h3>
-                    <div className="flex flex-wrap justify-center gap-6">
-                      {teams.map(t => (
-                        <div key={t.id} className="flex flex-col bg-white border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] overflow-hidden min-w-[200px]">
-                          <div className="bg-black text-white text-center font-black py-3 px-6 text-sm uppercase tracking-widest border-b-4 border-black">
-                            {t.name}
-                          </div>
-                          <div className="flex items-stretch h-full">
-                            <button
-                              onClick={() => handleAwardPoints(t.id, activeQuestion.points)}
-                              className="flex-1 hover:bg-[#00ff66] text-black px-4 py-5 flex flex-col items-center justify-center gap-1 transition-colors border-r-4 border-black group"
-                              title="Respuesta Correcta"
-                            >
-                              <Check size={32} strokeWidth={4} className="group-hover:scale-110 transition-transform" />
-                              <span className="font-black text-2xl">+{activeQuestion.points}</span>
-                            </button>
-                            <button
-                              onClick={() => handleAwardPoints(t.id, -activeQuestion.points)}
-                              className="flex-1 hover:bg-[#ff3366] hover:text-white text-black px-4 py-5 flex flex-col items-center justify-center gap-1 transition-colors group"
-                              title="Respuesta Incorrecta"
-                            >
-                              <X size={32} strokeWidth={4} className="group-hover:scale-110 transition-transform" />
-                              <span className="font-black text-2xl">-{activeQuestion.points}</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <h3 className="text-black font-black mb-6 uppercase tracking-widest text-lg">Contestó: {currentTeam?.name}</h3>
+                    {currentTeam && (
+                      <div className="flex flex-col sm:flex-row justify-center gap-6">
+                        <button
+                          onClick={() => handleAwardPoints(currentTeam.id, activeQuestion.points)}
+                          className="flex-1 max-w-sm bg-white hover:bg-[#00ff66] text-black border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] px-6 py-6 flex flex-col items-center justify-center gap-2 transition-all"
+                        >
+                          <Check size={40} strokeWidth={4} />
+                          <span className="font-black text-xl uppercase tracking-wide">Correcta</span>
+                          <span className="font-black text-3xl">+{activeQuestion.points}</span>
+                        </button>
+                        <button
+                          onClick={() => handleAwardPoints(currentTeam.id, -activeQuestion.points)}
+                          className="flex-1 max-w-sm bg-white hover:bg-[#ff3366] hover:text-white text-black border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] px-6 py-6 flex flex-col items-center justify-center gap-2 transition-all"
+                        >
+                          <X size={40} strokeWidth={4} />
+                          <span className="font-black text-xl uppercase tracking-wide">Falló o no contestó</span>
+                          <span className="font-black text-3xl">-{activeQuestion.points}</span>
+                        </button>
+                      </div>
+                    )}
 
                     <button
                       onClick={markQuestionAnswered}
                       className="mt-10 px-8 py-4 font-bold uppercase tracking-widest hover:bg-gray-200 border-4 border-transparent hover:border-black transition-all"
                     >
-                      Cerrar sin asignar puntos
+                      Anular pregunta (sin puntos, mismo turno)
                     </button>
                   </div>
                 </div>
@@ -2760,7 +2764,7 @@ function App() {
                 <div>
                   <h3 className="text-xl md:text-2xl font-black uppercase mb-2">Acierta o Castiga</h3>
                   <p className="font-bold text-gray-700 leading-relaxed text-sm md:text-lg">
-                    Dar la respuesta correcta suma los puntos. Responder mal <strong className="text-[#ff3366]">resta los puntos</strong> de tu marcador. Si no saben, mejor no respondan.
+                    Se juega por turnos. El equipo en turno elige y tiene que contestar: acertar suma los puntos; fallar o quedarse callado <strong className="text-[#ff3366]">resta los puntos</strong> de su marcador.
                   </p>
                 </div>
               </div>
@@ -2769,7 +2773,7 @@ function App() {
                 <div>
                   <h3 className="text-xl md:text-2xl font-black uppercase mb-2">El Reloj Implacable</h3>
                   <p className="font-bold text-gray-700 leading-relaxed text-sm md:text-lg">
-                    Tienen <strong>20 segundos</strong> para dar su respuesta definitiva. Si el reloj llega a cero, el tiempo se agota y nadie gana ni pierde.
+                    Tienen <strong>20 segundos</strong> para dar su respuesta definitiva. Si el reloj llega a cero sin respuesta, cuenta como error: se restan los puntos y pasa el turno.
                   </p>
                 </div>
               </div>
