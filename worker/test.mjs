@@ -21,3 +21,19 @@ console.log(normalizeBoard('blah {"categories":[{"name":"A","questions":[{"q":"x
 import { responseText } from './src/index.js';
 console.log(typeof responseText({ output: [{ type: 'reasoning', content: [{ type: 'reasoning_text', text: 'x' }] }, { type: 'message', content: [{ type: 'output_text', text: '{"categories":[]}' }] }] }));
 console.log(normalizeBoard({ categories: [{ name: 'A', questions: [{ q: 'Fenómeno de golpe de ariete', a: 'Golpe de ariete' }, { q: 'a1', a: 'b1' }, { q: 'a2', a: 'b2' }, { q: 'a3', a: 'b3' }] }] }, 4).categories[0].questions.map(q=>q.points+q.q).join(','));
+// Anclaje al temario: la respuesta y las cifras deben venir en el texto.
+import { isGrounded, sourceIndex } from './src/index.js';
+const idx = sourceIndex('La traza reticular ortogonal se usó en Teotihuacan. Pendiente mínima de 2 % en desagües sanitarios. Le Corbusier propuso los cinco puntos.');
+console.log('grounded',
+  isGrounded({ q: 'Traza de calles en cuadrícula.', a: 'Traza reticular' }, idx),
+  isGrounded({ q: 'Pendiente mínima de desagüe.', a: '2 %' }, idx),
+  isGrounded({ q: 'Autor de los cinco puntos.', a: 'Le Corbusier' }, idx),
+  '| inventadas',
+  isGrounded({ q: 'Presión mínima en la red.', a: '0.2 bar' }, idx),
+  isGrounded({ q: 'Arquitecto de la Villa Savoye en 1929.', a: 'Le Corbusier' }, idx),
+  isGrounded({ q: 'Tipo de traza en París.', a: 'Traza radiocéntrica' }, idx));
+const b = normalizeBoard({ categories: [{ name: 'A', questions: [
+  { q: 'pista', a: 'Traza reticular' }, { q: 'pista', a: 'Barcelona' }, { q: 'pista', a: 'Le Corbusier' },
+  { q: 'pista', a: 'Desagües' }, { q: 'pista', a: 'Madrid' }, { q: 'pista', a: 'Teotihuacan' }, { q: 'pista', a: 'Roma' } ] }] }, 4,
+  'Traza reticular de Teotihuacan; Le Corbusier; desagües sanitarios con pendiente.');
+console.log('pick', b.categories[0].questions.map((q) => `${q.points}:${q.a}${q.check ? '?' : ''}`).join(' '));
