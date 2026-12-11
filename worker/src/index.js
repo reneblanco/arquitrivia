@@ -64,7 +64,7 @@ class UserError extends Error {}
 
 export function buildPrompt({ source, nCategories, subject }) {
   const system = `Eres un profesor universitario de arquitectura que arma tableros de trivia tipo concurso ("Jeopardy") para repasar en clase.
-Con base en el TEMARIO del usuario, crea exactamente ${nCategories} categorías, cada una con 7 preguntas candidatas (luego el maestro se queda con 5).
+Con base en el TEMARIO del usuario, crea exactamente ${nCategories} categorías, cada una con 5 a 7 preguntas candidatas (luego el maestro se queda con 5). Si el documento no alcanza, haz menos preguntas antes que inventar.
 
 Cómo es una buena pregunta de este juego:
 - La pregunta da una PISTA concreta (una descripción, definición, dato, obra, fecha o característica) y la respuesta es el CONCEPTO, nombre, norma, número o material que corresponde.
@@ -103,7 +103,7 @@ export function boardSchema(nCategories) {
           properties: {
             name: { type: 'string' },
             questions: {
-              type: 'array', minItems: 5, maxItems: 7,
+              type: 'array', minItems: 2, maxItems: 7,
               items: { type: 'object', properties: { q: { type: 'string' }, a: { type: 'string' } }, required: ['q', 'a'] },
             },
           },
@@ -166,10 +166,15 @@ export function normalizeBoard(raw, nCategories, source) {
         .sort((x, y) => x.i - y.i)
         .map(({ q, a, ok }, i) => ({ points: POINTS[i], q, a, ...(ok ? {} : { check: true }) })),
     }))
-    .filter((c) => c.name && c.questions.length >= 3)
+    .filter((c) => c.name && c.questions.length >= 2)
     .slice(0, nCategories);
-  if (out.length === 0) throw new UserError('La IA no logró armar el tablero con ese archivo. Prueba con un temario más claro o con menos páginas.');
-  return { categories: out };
+  if (out.length === 0) throw new UserError('No pudimos armar el tablero con ese archivo. Prueba con un cuestionario más claro o con menos páginas.');
+  // Si el documento no alcanzó para 5 preguntas, dejamos espacios vacíos para que el maestro los llene.
+  let missing = 0;
+  for (const c of out) {
+    while (c.questions.length < 5) { c.questions.push({ points: POINTS[c.questions.length], q: '', a: '' }); missing++; }
+  }
+  return { categories: out, missing };
 }
 
 async function handleGenerate(request, env, cors) {
@@ -185,6 +190,26 @@ async function handleGenerate(request, env, cors) {
 
   const { system, user } = buildPrompt({ source, nCategories, subject });
   const model = MODELS[form.get('model')] || env.MODEL || MODELS['gpt-oss-120b'];
+  // El modelo a veces regresa un tablero vacío o incompleto: reintentamos una vez y
+  // nos quedamos con el que tenga más preguntas.
+  const filled = (b) => b.categories.length * 5 - b.missing;
+  let board = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const b = normalizeBoard(responseText(await runModel(env, model, system, user, nCategories)), nCategories, source);
+      if (!board || filled(b) > filled(board)) board = b;
+      if (b.categories.length === nCategories && b.missing === 0) break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!board) throw lastErr;
+  const unchecked = board.categories.reduce((n, c) => n + c.questions.filter((q) => q.check).length, 0);
+  return json({ ...board, model, unchecked, truncated: source.length >= MAX_SOURCE_CHARS }, 200, cors);
+}
+
+async function runModel(env, model, system, user, nCategories) {
   let result;
   if (JSON_MODE_MODELS.has(model)) {
     result = await env.AI.run(model, {
@@ -194,7 +219,7 @@ async function handleGenerate(request, env, cors) {
       temperature: 0.4,
     });
   } else {
-    const format = `\n\nResponde SOLO con JSON válido, sin texto extra, con esta forma exacta:\n{"categories":[{"name":"...","questions":[{"q":"...","a":"..."}]}]}\n(${nCategories} categorías, 7 preguntas cada una, de la más fácil a la más difícil).`;
+    const format = `\n\nResponde SOLO con JSON válido, sin texto extra, con esta forma exacta:\n{"categories":[{"name":"...","questions":[{"q":"...","a":"..."}]}]}\n(${nCategories} categorías, de 5 a 7 preguntas cada una, de la más fácil a la más difícil).`;
     result = await env.AI.run(model, {
       instructions: system + format,
       input: user,
@@ -202,9 +227,7 @@ async function handleGenerate(request, env, cors) {
       max_output_tokens: 6000,
     });
   }
-  const board = normalizeBoard(responseText(result), nCategories, source);
-  const unchecked = board.categories.reduce((n, c) => n + c.questions.filter((q) => q.check).length, 0);
-  return json({ ...board, model, unchecked, truncated: source.length >= MAX_SOURCE_CHARS }, 200, cors);
+  return result;
 }
 
 export default {
@@ -221,7 +244,7 @@ export default {
       const msg = String(err?.message || err);
       console.error('generate failed', msg);
       if (/neuron|quota|limit|429|capacity/i.test(msg)) {
-        return json({ error: 'Por hoy se acabó la cuota gratis de la IA. Intenta mañana o arma el tablero a mano.' }, 429, cors);
+        return json({ error: 'Por hoy ya no podemos armar más tableros automáticos. Intenta mañana o arma el tablero a mano.' }, 429, cors);
       }
       return json({ error: 'Algo falló al generar el tablero. Intenta otra vez en un momento.' }, 500, cors);
     }

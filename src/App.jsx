@@ -850,7 +850,7 @@ function App() {
       setBoardCode('');
       setEditKey(null);
       setAiFile(null);
-      setAiReview({ unchecked: Number(data.unchecked) || 0 });
+      setAiReview({ unchecked: Number(data.unchecked) || 0, missing: Number(data.missing) || 0 });
       track('ai_generate_done', { seconds: Math.round((Date.now() - startedAt) / 1000), categories: cats.length, unchecked: Number(data.unchecked) || 0, truncated: Boolean(data.truncated) });
       showToast('success', data.truncated
         ? 'Listo. Tu temario era largo y usamos solo la primera parte. Revisa las preguntas antes de guardar.'
@@ -2021,6 +2021,9 @@ function App() {
                   <li>Acomodamos estas preguntas lo mejor que pudimos con tu documento, pero se pueden colar errores. Si el documento venía incompleto o desordenado, las preguntas también.</li>
                   <li>Lee cada pregunta y su respuesta, y corrige o borra lo que no te convenza.</li>
                   <li>Usa las flechas para acomodarlas de la más fácil (100) a la más difícil (500).</li>
+                  {aiReview.missing > 0 && (
+                    <li>{aiReview.missing === 1 ? 'Tu documento no alcanzó para 1 pregunta' : `Tu documento no alcanzó para ${aiReview.missing} preguntas`}: te dejamos esos espacios vacíos para que los llenes.</li>
+                  )}
                   {aiReview.unchecked > 0 && (
                     <li className="text-[#ff3366]">{aiReview.unchecked === 1 ? 'Hay 1 pregunta marcada en rosa' : `Hay ${aiReview.unchecked} preguntas marcadas en rosa`}: no encontramos su respuesta en tu documento. Revísalas con más cuidado.</li>
                   )}
