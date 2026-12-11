@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Play, RotateCcw, Plus, Trash2, Check, X, AlertTriangle,
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
-  Trophy, ArrowUpRight, BookOpen, Info, Landmark, Mail,
+  Trophy, ArrowUpRight, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
   Link, MessageCircle, Cloud, Loader2
 } from 'lucide-react';
@@ -121,7 +121,9 @@ function useFocusTrap(isOpen) {
 // ==========================================
 const ROUTE_TO_GAMESTATE = {
   '/': 'landing',
-  '/setup': 'setup',
+  '/tema': 'chooseBoard',
+  '/equipos': 'setup',
+  '/setup': 'setup', // URL vieja
   '/editor': 'editor',
   '/about': 'about',
   '/privacy': 'privacy',
@@ -134,7 +136,8 @@ const ROUTE_TO_GAMESTATE = {
 
 const GAMESTATE_TO_ROUTE = {
   landing: '/',
-  setup: '/setup',
+  chooseBoard: '/tema',
+  setup: '/equipos',
   editor: '/editor',
   about: '/about',
   privacy: '/privacy',
@@ -154,6 +157,41 @@ function extractDeepLinkCode(pathname) {
   const match = pathname.match(/^\/b\/([A-Za-z0-9-]+)\/?$/);
   return match ? match[1].toUpperCase() : null;
 }
+
+// --- ANALYTICS (PostHog) ---
+// Se carga solo si hay VITE_POSTHOG_KEY. Sin llave, track() no hace nada.
+const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
+const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com';
+let posthogPromise = null;
+function getPosthog() {
+  if (!POSTHOG_KEY) return null;
+  if (!posthogPromise) {
+    posthogPromise = import('posthog-js').then(({ default: posthog }) => {
+      posthog.init(POSTHOG_KEY, {
+        api_host: POSTHOG_HOST,
+        person_profiles: 'identified_only',
+        capture_pageview: 'history_change',
+        persistence: 'localStorage',
+      });
+      return posthog;
+    }).catch((err) => {
+      console.error('No se pudo cargar analytics', err);
+      return null;
+    });
+  }
+  return posthogPromise;
+}
+function track(event, props) {
+  const p = getPosthog();
+  if (p) p.then((ph) => ph && ph.capture(event, props));
+}
+getPosthog();
+
+// Nombres por defecto según el modo de juego
+const PARTICIPANT_LABEL = { equipos: 'Equipo', personas: 'Jugador' };
+const isDefaultName = (name) => /^(Equipo|Jugador) \d+$/.test(name);
+const makeParticipant = (mode, n) => ({ id: Date.now() + n, name: `${PARTICIPANT_LABEL[mode]} ${n}`, score: 0 });
+const TEAM_COLORS = ['#ffe600', '#00d0ff', '#ff3366', '#00ff66'];
 
 // Link privado para editar: /e/ARQ-X7B2/<llave secreta>
 function extractEditLink(pathname) {
@@ -443,6 +481,23 @@ const Logo = ({ className = "", textColor = "text-black" }) => (
   </div>
 );
 
+function StepIndicator({ current }) {
+  const steps = ['Tablero', 'Quiénes juegan', '¡A jugar!'];
+  return (
+    <ol className="flex flex-wrap gap-2 text-xs md:text-sm font-black uppercase tracking-wide" aria-label="Pasos">
+      {steps.map((step, i) => (
+        <li
+          key={step}
+          aria-current={current === i + 1 ? 'step' : undefined}
+          className={current === i + 1 ? 'bg-black text-white px-3 py-2 border-4 border-black' : 'border-4 border-black px-3 py-2 text-gray-600'}
+        >
+          {i + 1} · {step}{current > i + 1 ? ' ✓' : ''}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Footer() {
   const navigate = useNavigate();
   const setGameState = (st) => navigate(GAMESTATE_TO_ROUTE[st]);
@@ -496,8 +551,10 @@ function App() {
   };
 
   const [saved] = useState(loadSaved);
-  const [teams, setTeams] = useState(saved.teams || []);
-  const [newTeamName, setNewTeamName] = useState("");
+  const [teamMode, setTeamMode] = useState(saved.teamMode || 'equipos');
+  const [teams, setTeams] = useState(() => (saved.teams && saved.teams.length
+    ? saved.teams
+    : [makeParticipant(saved.teamMode || 'equipos', 1), makeParticipant(saved.teamMode || 'equipos', 2)]));
   const [user, setUser] = useState(null);
 
   // Tablero
@@ -506,17 +563,16 @@ function App() {
   const [customCategories, setCustomCategories] = useState(() => saved.customCategories || JSON.parse(JSON.stringify(PRELOADED_BOARDS[0].categories)));
 
   const [activeQuestion, setActiveQuestion] = useState(null);
+  const [turnIndex, setTurnIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
 
   // Modals
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
-  const [showQuickPlayModal, setShowQuickPlayModal] = useState(false);
   const [showFreshBoardConfirm, setShowFreshBoardConfirm] = useState(false);
   const [codeJustCopied, setCodeJustCopied] = useState(false);
 
   // Quick play & Timer
-  const [quickPlayNames, setQuickPlayNames] = useState(["", ""]);
   const [timeLeft, setTimeLeft] = useState(20);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
 
@@ -549,7 +605,6 @@ function App() {
 
   // Refs para focus trap en modales (accesibilidad)
   const commentModalRef = useFocusTrap(showCommentModal);
-  const quickPlayModalRef = useFocusTrap(showQuickPlayModal);
   const rulesModalRef = useFocusTrap(showRulesModal);
   const resetConfirmRef = useFocusTrap(showResetConfirm);
   const freshBoardConfirmRef = useFocusTrap(showFreshBoardConfirm);
@@ -632,6 +687,7 @@ function App() {
         }
         if (cancelled) return;
         storeEditKey(code, key);
+        track('edit_link_opened');
         const boardData = docSnap.data();
         setCustomCategories(boardData.categories);
         setEditingCategories(JSON.parse(JSON.stringify(boardData.categories)));
@@ -668,6 +724,7 @@ function App() {
           setBoardCode(boardData.code);
           setEditKey(getStoredEditKey(boardData.code));
           setSelectedBoardId('custom');
+          track('board_link_opened');
           showToast('success', "Tablero cargado. Configura tu partida.");
           navigate('/setup', { replace: true });
         } else {
@@ -757,8 +814,6 @@ function App() {
         setActiveQuestion(null);
         setShowAnswer(false);
         setIsTimerRunning(false);
-      } else if (showQuickPlayModal) {
-        setShowQuickPlayModal(false);
       } else if (showCommentModal) {
         setShowCommentModal(false);
       } else if (showRulesModal) {
@@ -771,7 +826,7 @@ function App() {
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [activeQuestion, showQuickPlayModal, showCommentModal, showRulesModal, showResetConfirm, showFreshBoardConfirm]);
+  }, [activeQuestion, showCommentModal, showRulesModal, showResetConfirm, showFreshBoardConfirm]);
 
   // --- LOCAL STORAGE LOGIC ---
   // Cuando alguien entra a arquitrivia.com SIEMPRE arranca en el landing.
@@ -780,9 +835,9 @@ function App() {
 
   useEffect(() => {
     localStorage.setItem('arquitrivia-save', JSON.stringify({
-      gameState, teams, categories, customCategories, selectedBoardId, boardCode
+      gameState, teams, teamMode, categories, customCategories, selectedBoardId, boardCode
     }));
-  }, [gameState, teams, categories, customCategories, selectedBoardId, boardCode]);
+  }, [gameState, teams, teamMode, categories, customCategories, selectedBoardId, boardCode]);
 
   // Lógica del Timer
   useEffect(() => {
@@ -795,24 +850,40 @@ function App() {
   }, [isTimerRunning, timeLeft]);
 
   // Funciones de juego
-  const handleAddTeam = (e) => {
-    e.preventDefault();
-    if (!newTeamName.trim()) return;
-    if (teams.length >= 4) {
-      showToast('info', "Máximo 4 equipos por partida. Si tu grupo es grande, divídelo en pocos equipos grandes — la dinámica funciona mejor así.");
-      return;
-    }
-    setTeams([...teams, { id: Date.now(), name: newTeamName.trim(), score: 0 }]);
-    setNewTeamName("");
+  const handleAddTeam = () => {
+    if (teams.length >= 4) return;
+    setTeams([...teams, makeParticipant(teamMode, teams.length + 1)]);
   };
 
   const handleRemoveTeam = (id) => {
     if (teams.length <= 1) return;
-    setTeams(teams.filter(t => t.id !== id));
+    // Renumera los nombres por defecto para que no quede "Equipo 1, Equipo 3"
+    const rest = teams.filter(t => t.id !== id);
+    setTeams(rest.map((t, i) => isDefaultName(t.name) ? { ...t, name: `${PARTICIPANT_LABEL[teamMode]} ${i + 1}` } : t));
+  };
+
+  const handleRenameTeam = (id, name) => {
+    setTeams(teams.map(t => t.id === id ? { ...t, name } : t));
+  };
+
+  const handleChangeTeamMode = (mode) => {
+    if (mode === teamMode) return;
+    setTeamMode(mode);
+    setTeams(teams.map((t, i) => isDefaultName(t.name) ? { ...t, name: `${PARTICIPANT_LABEL[mode]} ${i + 1}` } : t));
+  };
+
+  const handleChooseBoard = (boardId) => {
+    setSelectedBoardId(boardId);
+    track('board_chosen', { board: boardId });
+    setGameState('setup');
   };
 
   const handleStartGame = async () => {
     if (teams.length === 0) return;
+    const cleanTeams = teams.map((t, i) => ({ ...t, name: t.name.trim() || `${PARTICIPANT_LABEL[teamMode]} ${i + 1}`, score: 0 }));
+    setTeams(cleanTeams);
+    setTurnIndex(0);
+    track('game_started', { board: selectedBoardId, mode: teamMode, participants: cleanTeams.length, custom: selectedBoardId === 'custom' });
 
     if (selectedBoardId === 'custom') {
       setCategories(JSON.parse(JSON.stringify(customCategories)));
@@ -837,38 +908,8 @@ function App() {
     }
   };
 
-  const handleUpdateQuickPlayName = (index, value) => {
-    const newNames = [...quickPlayNames];
-    newNames[index] = value;
-    setQuickPlayNames(newNames);
-  };
-
-  const handleSelectQuickPlayBoard = async (boardIndex) => {
-    let activeTeams = quickPlayNames.map(n => n.trim()).filter(n => n !== "");
-    if (activeTeams.length === 0) activeTeams = ["Jugador 1", "Jugador 2"];
-    const newTeams = activeTeams.map((name, idx) => ({
-      id: Date.now() + idx, name: name, score: 0
-    }));
-    setTeams(newTeams);
-    setCategories(JSON.parse(JSON.stringify(PRELOADED_BOARDS[boardIndex].categories)));
-    setShowQuickPlayModal(false);
-    setGameState('howToPlay');
-
-    if (user) {
-      try {
-        const statsRef = doc(db, "stats", "global");
-        await updateDoc(statsRef, { gamesPlayed: increment(1) });
-      } catch {
-        try {
-          await setDoc(doc(db, "stats", "global"), { gamesPlayed: 36 }, { merge: true });
-        } catch (innerErr) {
-          console.error("Error updating game count:", innerErr);
-        }
-      }
-    }
-  };
-
   const handleFinishGameInitiate = () => {
+    track('game_finished', { board: selectedBoardId, mode: teamMode, participants: teams.length });
     setShowResetConfirm(false);
     setGameState('postgame');
     setIsTimerRunning(false);
@@ -887,8 +928,12 @@ function App() {
     setIsTimerRunning(false);
   };
 
+  // Por turnos: el equipo en turno contesta. Acierta suma; falla o no contesta, resta.
+  const currentTeam = teams.length ? teams[turnIndex % teams.length] : null;
   const handleAwardPoints = (teamId, pointsToAdd) => {
     setTeams(teams.map(t => t.id === teamId ? { ...t, score: t.score + pointsToAdd } : t));
+    track('question_scored', { points: activeQuestion?.points, correct: pointsToAdd > 0 });
+    setTurnIndex((i) => (i + 1) % Math.max(teams.length, 1));
     markQuestionAnswered();
   };
 
@@ -985,6 +1030,7 @@ function App() {
       setCustomCategories(newCustomCategories);
       setSelectedBoardId('custom');
       setGameState('editorSaved');
+      track('board_saved', { is_new: !boardCode || savedAsCopy, copy: savedAsCopy, categories: newCustomCategories.length });
       if (savedAsCopy) showToast('success', `Guardamos tu versión como un tablero nuevo con su propio link.`);
     } catch (error) {
       console.error("Error guardando tablero en la nube:", error);
@@ -1021,6 +1067,7 @@ function App() {
     // Copia el LINK completo /b/CODE — el canal viral para compartir tableros.
     const shareUrl = `${window.location.origin}/b/${boardCode}`;
     navigator.clipboard.writeText(shareUrl);
+    track('share', { channel: 'copy', link: 'play' });
     setCodeJustCopied(true);
     setTimeout(() => setCodeJustCopied(false), 2500);
   };
@@ -1032,8 +1079,8 @@ function App() {
   };
 
   const handlePlaySavedBoard = () => {
-    setCategories(JSON.parse(JSON.stringify(customCategories)));
-    setGameState('howToPlay');
+    setSelectedBoardId('custom');
+    setGameState('setup');
   };
 
   const handleAddCategory = () => {
@@ -1233,7 +1280,7 @@ function App() {
               <a href="#comentarios" className="hover:text-[#00ff66] transition-colors">Comunidad</a>
             </nav>
             <button
-              onClick={() => setGameState('setup')}
+              onClick={() => setGameState('chooseBoard')}
               className="bg-black text-white font-bold px-6 py-3 border-2 border-black hover:bg-[#ffe600] hover:text-black transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px]"
             >
               Iniciar Partida
@@ -1242,33 +1289,39 @@ function App() {
         </header>
 
         <main className="relative z-10 flex-1">
-          <section className="max-w-7xl mx-auto px-6 py-20 md:py-28 flex flex-col items-center text-center">
+          <section className="max-w-7xl mx-auto px-6 pt-8 pb-12 md:pt-8 flex flex-col items-center text-center">
 
-            <h1 className="text-5xl md:text-7xl lg:text-8xl font-black tracking-tighter leading-[0.9] mb-10 uppercase max-w-5xl">
+            <h1 className="text-5xl md:text-[min(4.5rem,11vh)] lg:text-[min(6rem,11vh)] font-black tracking-tighter leading-[0.9] mb-6 uppercase max-w-5xl">
               Haz inolvidable tu clase de <br className="hidden md:block" />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-black to-gray-500 inline-block transition-opacity duration-300" style={{ WebkitTextStroke: '2px black' }}>
                 {SUBJECTS[subjectIndex]}
               </span>
             </h1>
 
-            <div className="bg-[#ff3366] border-4 border-black p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] max-w-3xl mb-14 -rotate-1 transform transition-transform hover:rotate-0 duration-300">
-              <p className="text-lg md:text-2xl font-bold text-white leading-relaxed">
+            <div className="bg-[#ff3366] border-4 border-black px-6 py-4 md:px-8 md:py-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] max-w-4xl mb-8 -rotate-1 transform transition-transform hover:rotate-0 duration-300">
+              <p className="text-base md:text-lg font-bold text-white leading-snug">
                 El grupo entero discutiendo, levantando la mano, contando puntos como si fuera la final de algo. arquitrivia es el formato que convierte el repaso del temario en eso, en una hora de clase. Tú pones el temario; lo demás ya está armado.
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-6 justify-center w-full max-w-2xl mb-10">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-5xl mb-8 text-left">
               <button
-                onClick={() => setShowQuickPlayModal(true)}
-                className="flex-1 bg-[#ffe600] text-black font-black text-lg md:text-xl px-8 py-6 border-4 border-black transition-all shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] flex items-center justify-center gap-3 uppercase tracking-wide"
+                onClick={() => setGameState('chooseBoard')}
+                className="bg-[#ffe600] text-black border-4 border-black p-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all flex flex-col gap-2 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
               >
-                Partida Rápida <Play size={24} strokeWidth={3} fill="currentColor" />
+                <span className="text-xs md:text-sm font-black uppercase tracking-widest">Con tableros de muestra</span>
+                <span className="text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none">Jugar una partida rápida</span>
+                <span className="text-base md:text-lg font-bold leading-snug">5 tableros listos por tema. A jugar en 2 minutos.</span>
+                <span className="mt-auto mt-2 bg-black text-white px-5 py-3 font-black uppercase tracking-wide text-lg flex items-center justify-center gap-3">Elegir tablero <Play size={22} strokeWidth={3} fill="currentColor" /></span>
               </button>
               <button
-                onClick={() => setGameState('setup')}
-                className="flex-1 bg-white text-black font-black text-lg md:text-xl px-8 py-6 border-4 border-black transition-all shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] flex items-center justify-center gap-3 uppercase tracking-wide"
+                onClick={() => { track('editor_opened', { from: 'landing' }); handleEnterEditor(); }}
+                className="bg-[#00d0ff] text-black border-4 border-black p-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all flex flex-col gap-2 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
               >
-                Partida Personalizada <Settings size={24} strokeWidth={3} />
+                <span className="text-xs md:text-sm font-black uppercase tracking-widest">Tu materia</span>
+                <span className="text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none">Crear mi tablero</span>
+                <span className="text-base md:text-lg font-bold leading-snug">Con tu temario. Te llega el link por WhatsApp.</span>
+                <span className="mt-auto mt-2 bg-black text-white px-5 py-3 font-black uppercase tracking-wide text-lg flex items-center justify-center gap-3">Empezar <Settings size={22} strokeWidth={3} /></span>
               </button>
             </div>
 
@@ -1304,7 +1357,7 @@ function App() {
                     <Trophy size={32} strokeWidth={3} />
                   </div>
                   <h3 className="text-2xl font-black mb-4 uppercase">3. Compite</h3>
-                  <p className="font-medium text-gray-600 leading-relaxed">Cada equipo elige casilla. Veinte segundos para responder. Aciertan, suman. Fallan, restan. Tú revelas la respuesta y asignas puntos con un clic. Una hora vuela.</p>
+                  <p className="font-medium text-gray-600 leading-relaxed">Por turnos, cada equipo elige casilla. Veinte segundos para responder. Aciertan, suman. Fallan o se quedan callados, restan. Tú revelas la respuesta y asignas puntos con un clic. Una hora vuela.</p>
                 </div>
               </div>
             </div>
@@ -1326,7 +1379,7 @@ function App() {
                     <div>
                       <h3 className="text-2xl font-black uppercase mb-2">Acierta o castiga</h3>
                       <p className="font-medium text-gray-700 leading-relaxed text-lg">
-                        Suma quien acierta. <strong className="text-[#ff3366]">Resta</strong> quien intenta y falla. Quien se queda callado, ni gana ni pierde. Sí, esto cambia todo el cálculo de cuándo conviene levantar la mano.
+                        Se juega por turnos: el equipo en turno elige la casilla y <strong>tiene que contestar</strong>. Si acierta, suma. Si falla o se queda callado, <strong className="text-[#ff3366]">resta</strong>. Así que nada de quemar la de 500 quedándose callado: si la eliges, te la juegas.
                       </p>
                     </div>
                   </div>
@@ -1335,7 +1388,7 @@ function App() {
                     <div>
                       <h3 className="text-2xl font-black uppercase mb-2">El reloj no perdona</h3>
                       <p className="font-medium text-gray-700 leading-relaxed text-lg">
-                        <strong>Veinte segundos</strong> por pregunta para debatir, dudar, gritar la respuesta. Si llega a cero sin respuesta, el equipo pierde el turno — pero no pierde puntos.
+                        <strong>Veinte segundos</strong> por pregunta para debatir, dudar, gritar la respuesta. Si llega a cero sin respuesta, cuenta como error: se restan los puntos y pasa el turno.
                       </p>
                     </div>
                   </div>
@@ -1441,7 +1494,7 @@ function App() {
                   },
                   {
                     q: "¿Cuántos equipos pueden jugar al mismo tiempo?",
-                    a: "Técnicamente no hay límite. En la práctica, con 4-6 equipos la dinámica funciona mejor. Si tienes un grupo grande (40+ alumnos), divide en equipos por filas o por mesas."
+                    a: "De 1 a 4, por equipos o por personas. Con más, a cada uno le tocan muy pocas preguntas. Si tienes un grupo grande (40+ alumnos), divídelo en 4 equipos por filas o por mesas."
                   },
                   {
                     q: "¿Puedo guardar mis tableros para reusarlos el siguiente semestre?",
@@ -1619,196 +1672,156 @@ function App() {
           </div>
         )}
 
-        {showQuickPlayModal && (
-          <div className="fixed inset-0 bg-[#faf9f6]/95 z-[100] flex items-start justify-center p-4 pt-8 md:pt-12 backdrop-blur-md overflow-y-auto">
-            <div className="fixed inset-0 z-0 pointer-events-none opacity-20" style={{
-              backgroundImage: 'linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)',
-              backgroundSize: '40px 40px'
-            }}></div>
-            <div ref={quickPlayModalRef} role="dialog" aria-modal="true" aria-label="Partida Rápida" className="relative z-10 w-full max-w-4xl bg-white border-4 border-black p-6 md:p-8 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] mb-16 shrink-0">
-              <button
-                onClick={() => setShowQuickPlayModal(false)}
-                aria-label="Cerrar modal"
-                className="absolute top-3 right-3 bg-white border-4 border-black p-1.5 hover:bg-[#ffe600] transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-20 focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#00d0ff]"
-              >
-                <X size={20} strokeWidth={3} />
-              </button>
-
-              <div className="mb-6 max-w-2xl">
-                <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tighter mb-4">Partida Rápida (1 vs 1)</h2>
-
-                <label className="block text-left font-bold uppercase text-xs mb-3 text-gray-500">¿Quiénes van a jugar? (Si estás solo, llena uno)</label>
-
-                <div className="flex flex-col md:flex-row gap-3 mb-5">
-                  <input
-                    type="text"
-                    value={quickPlayNames[0]}
-                    onChange={(e) => handleUpdateQuickPlayName(0, e.target.value)}
-                    placeholder="Jugador 1 (Ej: René)"
-                    className="flex-1 bg-[#faf9f6] border-4 border-black px-4 py-2.5 font-bold text-base focus:outline-none focus:bg-[#ffe600]/20 transition-colors shadow-inner"
-                  />
-                  <input
-                    type="text"
-                    value={quickPlayNames[1]}
-                    onChange={(e) => handleUpdateQuickPlayName(1, e.target.value)}
-                    placeholder="Jugador 2 (Opcional)"
-                    className="flex-1 bg-[#faf9f6] border-4 border-black px-4 py-2.5 font-bold text-base focus:outline-none focus:bg-[#00d0ff]/20 transition-colors shadow-inner"
-                  />
-                </div>
-                <p className="text-gray-600 font-bold text-sm">Selecciona un tema para iniciar la batalla al instante:</p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {PRELOADED_BOARDS.map((board, idx) => (
-                  <button
-                    key={board.id}
-                    onClick={() => handleSelectQuickPlayBoard(idx)}
-                    className="text-left bg-[#faf9f6] border-4 border-black p-4 group transition-all shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] active:bg-gray-100 flex flex-col h-full focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
-                  >
-                    <div className="w-10 h-10 border-2 border-black mb-3 flex items-center justify-center shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] group-hover:-rotate-6 transition-transform duration-300" style={{ backgroundColor: board.color }}>
-                      <BookOpen size={20} strokeWidth={2.5} className={board.color === '#00d0ff' || board.color === '#00ff66' || board.color === '#ffe600' ? 'text-black' : 'text-white'} />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tight mb-1 leading-tight group-hover:text-black">{board.title}</h3>
-                    <p className="text-gray-600 font-medium text-xs leading-relaxed flex-grow">{board.description}</p>
-                    <div className="mt-4 flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-black/50 group-hover:text-black">
-                      Jugar ahora <ChevronRight size={14} strokeWidth={3} />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
 
   // --- VISTA: SETUP / LOGIN ---
-  if (gameState === 'setup') {
+  // --- VISTA: ELEGIR TABLERO ---
+  if (gameState === 'chooseBoard') {
+    const hasCustomBoard = Boolean(boardCode);
     return (
       <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col relative overflow-x-hidden font-sans">
         {renderToast()}
-        <div className="absolute inset-0 z-0 pointer-events-none opacity-20 fixed" style={{
-          backgroundImage: 'linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)',
-          backgroundSize: '40px 40px'
-        }}></div>
-        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex justify-between items-center mb-8 sticky top-0 shrink-0">
-          <button onClick={() => setGameState('landing')} className="flex items-center gap-2 font-bold uppercase hover:underline">
+        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex flex-wrap gap-4 justify-between items-center sticky top-0 shrink-0">
+          <button onClick={() => setGameState('landing')} className="flex items-center gap-2 font-black uppercase hover:underline">
             <ArrowLeft size={20} /> Inicio
           </button>
-          <Logo className="text-xl" />
+          <StepIndicator current={1} />
         </header>
+        <main className="relative z-10 max-w-7xl mx-auto px-6 py-10 md:py-14 w-full flex-1">
+          <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-3">¿Qué tablero jugamos?</h1>
+          <p className="text-lg md:text-xl font-bold text-gray-700 mb-10">Cada tablero de muestra trae 5 categorías y 25 preguntas. Toca uno para seguir.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            {hasCustomBoard && (
+              <button
+                onClick={() => handleChooseBoard('custom')}
+                className="bg-black text-white border-4 border-black shadow-[6px_6px_0px_0px_rgba(255,230,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all flex flex-col text-left"
+              >
+                <div className="p-6 flex flex-col gap-2 flex-1">
+                  <span className="text-xs font-black uppercase tracking-widest text-[#ffe600]">Tu tablero</span>
+                  <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">Mi tablero personalizado</span>
+                  <span className="text-sm font-bold text-white/80">{customCategories.length} categorías · {customCategories.reduce((n, c) => n + c.questions.length, 0)} preguntas</span>
+                  <span className="mt-auto pt-4 text-sm font-black uppercase tracking-widest flex items-center gap-2">Jugar <ChevronRight size={16} strokeWidth={3} /></span>
+                </div>
+              </button>
+            )}
+            {PRELOADED_BOARDS.map((board) => (
+              <button
+                key={board.id}
+                onClick={() => handleChooseBoard(board.id)}
+                className="bg-white text-black border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all flex flex-col text-left"
+              >
+                <div className="h-6 border-b-4 border-black" style={{ backgroundColor: board.color }}></div>
+                <div className="p-6 flex flex-col gap-2 flex-1">
+                  <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">{board.title}</span>
+                  <span className="text-base font-bold text-gray-700">{board.description}</span>
+                  <span className="mt-auto pt-4 text-sm font-black uppercase tracking-widest flex items-center gap-2">25 preguntas <ChevronRight size={16} strokeWidth={3} /></span>
+                </div>
+              </button>
+            ))}
+            <button
+              onClick={() => { track('editor_opened', { from: 'choose_board' }); handleEnterEditor(); }}
+              className="border-4 border-dashed border-black bg-transparent hover:bg-white transition-colors p-6 flex flex-col justify-center gap-2 text-left min-h-[180px]"
+            >
+              <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">Tu propio tablero</span>
+              <span className="text-base font-bold text-gray-700">Con las preguntas de tu materia.</span>
+              <span className="text-sm font-black uppercase tracking-widest flex items-center gap-2">Crear <ChevronRight size={16} strokeWidth={3} /></span>
+            </button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
-        <main className="relative z-10 max-w-6xl w-full mx-auto px-4 flex-1 pb-12 flex flex-col gap-8">
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
-            <div className="bg-white border-4 border-black p-8 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] flex flex-col">
-              <h2 className="text-3xl font-black uppercase mb-2">Paso 1: Participantes</h2>
-              <p className="text-gray-600 font-medium mb-8">Ingresa los nombres de los equipos que van a jugar en esta sesión.</p>
-
-              <div className="flex-1 flex flex-col">
-                {teams.length === 0 && (
-                  <div className="bg-[#faf9f6] border-2 border-black border-dashed p-6 text-center text-gray-400 font-bold uppercase text-sm mb-6 flex-1 flex items-center justify-center">
-                    Nadie se ha registrado aún
-                  </div>
-                )}
-                <ul className="space-y-3 mb-6 overflow-y-auto max-h-60">
-                  {teams.map((t, index) => (
-                    <li key={t.id} className="flex justify-between items-center bg-[#faf9f6] border-2 border-black p-3 group shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-                      <span className="font-bold flex items-center gap-3">
-                        <span className="bg-black text-white w-6 h-6 flex items-center justify-center text-xs rounded-full">{index + 1}</span>
-                        {t.name}
-                      </span>
-                      <button onClick={() => handleRemoveTeam(t.id)} aria-label={`Eliminar equipo ${t.name}`} className="text-gray-400 hover:text-[#ff3366] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff3366]">
-                        <Trash2 size={20} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {teams.length < 4 ? (
-                  <form onSubmit={handleAddTeam} className="flex gap-2 mt-auto">
-                    <input
-                      type="text"
-                      value={newTeamName}
-                      onChange={(e) => setNewTeamName(e.target.value)}
-                      placeholder="Ej: Fila 1, Los Arquitectos..."
-                      className="flex-1 px-4 py-3 bg-[#faf9f6] border-2 border-black font-bold focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#ffe600] placeholder:text-gray-400 placeholder:font-medium transition-colors"
-                    />
-                    <button type="submit" className="bg-black text-white hover:bg-[#ffe600] hover:text-black border-2 border-black px-5 flex items-center justify-center transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px]">
-                      <Plus size={24} /> Agregar
-                    </button>
-                  </form>
-                ) : (
-                  <div className="bg-[#ffe600] border-2 border-black p-3 text-xs font-bold uppercase tracking-widest text-center mt-auto">
-                    Máximo de 4 equipos alcanzado
-                  </div>
-                )}
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-3 text-center">Recomendado: 2 a 4 equipos. Si tu grupo es grande, divídelo en pocos equipos grandes.</p>
-              </div>
+  // --- VISTA: EQUIPOS / JUGADORES ---
+  if (gameState === 'setup') {
+    const label = PARTICIPANT_LABEL[teamMode];
+    const selectedBoardTitle = selectedBoardId === 'custom'
+      ? 'Mi tablero personalizado'
+      : (PRELOADED_BOARDS.find(b => b.id === selectedBoardId)?.title || PRELOADED_BOARDS[0].title);
+    const boardQuestions = selectedBoardId === 'custom'
+      ? customCategories.reduce((n, c) => n + c.questions.length, 0)
+      : 25;
+    return (
+      <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col relative overflow-x-hidden font-sans">
+        {renderToast()}
+        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex flex-wrap gap-4 justify-between items-center sticky top-0 shrink-0">
+          <button onClick={() => setGameState('chooseBoard')} className="flex items-center gap-2 font-black uppercase hover:underline">
+            <ArrowLeft size={20} /> Cambiar tablero
+          </button>
+          <StepIndicator current={2} />
+        </header>
+        <main className="relative z-10 max-w-7xl mx-auto px-6 py-10 md:py-14 w-full flex-1 flex flex-col lg:flex-row gap-12">
+          <div className="flex-1 flex flex-col gap-6 min-w-0">
+            <div>
+              <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-3">¿Quiénes juegan?</h1>
+              <p className="text-lg md:text-xl font-bold text-gray-700">Por equipos o uno contra uno. Cambia los nombres si quieres, o dale directo a jugar.</p>
             </div>
-
-            <div className="bg-white border-4 border-black p-8 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] flex flex-col">
-              <h2 className="text-3xl font-black uppercase mb-2">Paso 2: Tablero</h2>
-              <p className="text-gray-600 font-medium mb-6">Selecciona qué tablero proyectarás a tu clase.</p>
-
-              <div className="mb-8 flex-1">
-                <label className="block font-bold uppercase tracking-widest text-xs mb-3 text-gray-500">Tablero Seleccionado</label>
-                <div className="relative">
-                  <select
-                    value={selectedBoardId}
-                    onChange={(e) => setSelectedBoardId(e.target.value)}
-                    className="w-full bg-[#faf9f6] border-4 border-black px-4 py-4 font-black uppercase tracking-wide focus:outline-none focus:ring-4 focus:ring-[#ffe600] cursor-pointer appearance-none shadow-inner"
+            <div role="group" aria-label="Modo de juego" className="flex self-start border-4 border-black shadow-[5px_5px_0px_0px_rgba(0,0,0,1)]">
+              {[['equipos', 'Por equipos'], ['personas', 'Por personas']].map(([mode, text], i) => (
+                <button
+                  key={mode}
+                  onClick={() => handleChangeTeamMode(mode)}
+                  aria-pressed={teamMode === mode}
+                  className={`px-5 md:px-7 py-4 font-black uppercase tracking-wide text-base md:text-lg ${i === 0 ? 'border-r-4 border-black' : ''} ${teamMode === mode ? 'bg-black text-white' : 'bg-white text-black hover:bg-[#ffe600]'}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <ul className="flex flex-col gap-4">
+              {teams.map((t, index) => (
+                <li key={t.id} className="flex items-center gap-4 bg-white border-4 border-black shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] px-4 py-3">
+                  <span className="w-12 h-12 shrink-0 flex items-center justify-center border-4 border-black font-black text-xl" style={{ backgroundColor: TEAM_COLORS[index % TEAM_COLORS.length] }}>{index + 1}</span>
+                  <label htmlFor={`team-${t.id}`} className="sr-only">Nombre de {label.toLowerCase()} {index + 1}</label>
+                  <input
+                    id={`team-${t.id}`}
+                    type="text"
+                    value={t.name}
+                    maxLength={40}
+                    onChange={(e) => handleRenameTeam(t.id, e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    className="flex-1 min-w-0 bg-transparent font-black text-xl md:text-2xl uppercase focus:outline-none focus:bg-[#ffe600]/30 px-2 py-1"
+                  />
+                  <button
+                    onClick={() => handleRemoveTeam(t.id)}
+                    disabled={teams.length <= 1}
+                    aria-label={`Quitar ${t.name}`}
+                    className="w-12 h-12 shrink-0 border-4 border-black bg-white hover:bg-[#ff3366] hover:text-white disabled:opacity-30 disabled:hover:bg-white disabled:hover:text-black flex items-center justify-center transition-colors"
                   >
-                    <option value="custom">✨ Mi Tablero Personalizado</option>
-                    <optgroup label="Librería arquitrivia">
-                      {PRELOADED_BOARDS.map(board => (
-                        <option key={board.id} value={board.id}>{board.title}</option>
-                      ))}
-                    </optgroup>
-                  </select>
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none">
-                    <ChevronRight size={24} className="rotate-90" />
-                  </div>
-                </div>
-              </div>
-
+                    <X size={22} strokeWidth={3} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {teams.length < 4 ? (
               <button
-                onClick={handleStartGame}
-                disabled={teams.length === 0}
-                className={`w-full font-black text-xl py-6 border-4 border-black transition-all flex justify-center items-center gap-3 uppercase tracking-wide mt-auto ${
-                  teams.length === 0
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-[6px_6px_0px_0px_rgba(0,0,0,0.1)]'
-                    : 'bg-[#00ff66] hover:bg-black text-black hover:text-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px]'
-                }`}
+                onClick={handleAddTeam}
+                className="self-start border-4 border-dashed border-black px-6 py-4 font-black uppercase tracking-wide hover:bg-white transition-colors flex items-center gap-2"
               >
-                Comenzar Juego <Play size={28} fill="currentColor" />
+                <Plus size={20} strokeWidth={3} /> Agregar {label.toLowerCase()} (máx. 4)
               </button>
-              {teams.length === 0 && (
-                <p className="text-center text-xs font-bold text-[#ff3366] mt-4 uppercase tracking-widest">* Añade al menos 1 equipo para jugar</p>
-              )}
-            </div>
+            ) : (
+              <p className="font-bold text-sm uppercase tracking-widest text-gray-600">Máximo 4. Con más, cada uno alcanza muy pocas preguntas.</p>
+            )}
           </div>
-
-          <div className="grid grid-cols-1 gap-8 items-stretch mt-4">
-            {/* Card derecha: Crear tablero */}
-            <div className="bg-[#ffe600] border-4 border-black p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden">
-              <div className="absolute -right-12 -bottom-12 opacity-10 group-hover:scale-110 transition-transform duration-500 pointer-events-none">
-                <Settings size={180} />
-              </div>
-              <div className="relative z-10 flex items-center gap-4 mb-4">
-                <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] -rotate-3">
-                  <Settings size={28} className="text-black" />
-                </div>
-                <h3 className="text-xl md:text-2xl font-black uppercase leading-tight">¿Y si fuera tu temario?</h3>
-              </div>
-              <p className="relative z-10 text-black/80 font-bold text-sm mb-5">Mete las preguntas y respuestas de TU materia. Editor visual, 10 minutos, una partida hecha a tu medida.</p>
-              <button
-                onClick={handleEnterEditor}
-                className="relative z-10 mt-auto w-full bg-black text-white hover:bg-white hover:text-black font-black text-base md:text-lg py-4 px-6 border-4 border-black transition-all flex justify-center items-center gap-2 uppercase tracking-wide shadow-[4px_4px_0px_0px_rgba(0,0,0,0.3)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px]"
-              >
-                <Settings size={20} /> Haz un tablero para tu materia
-              </button>
+          <aside className="w-full lg:w-[400px] shrink-0 flex flex-col gap-6">
+            <div className="bg-[#00ff66] border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] p-7 flex flex-col gap-3">
+              <span className="text-xs font-black uppercase tracking-widest">Vas a jugar</span>
+              <span className="text-3xl font-black uppercase tracking-tighter leading-none">{selectedBoardTitle}</span>
+              <span className="text-base font-bold">{boardQuestions} preguntas · {teams.length} {teamMode === 'equipos' ? (teams.length === 1 ? 'equipo' : 'equipos') : (teams.length === 1 ? 'jugador' : 'jugadores')} · 20 segundos por pregunta</span>
             </div>
-          </div>
+            <button
+              onClick={handleStartGame}
+              disabled={teams.length === 0}
+              className="bg-black text-white border-4 border-black shadow-[8px_8px_0px_0px_rgba(255,230,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all py-7 font-black text-3xl uppercase tracking-wide flex items-center justify-center gap-3"
+            >
+              ¡A jugar! <Play size={28} fill="currentColor" />
+            </button>
+            <p className="text-sm font-bold text-gray-600 leading-snug">Antes de la primera pregunta sale una pantalla corta con las reglas, para leerla con el grupo.</p>
+          </aside>
         </main>
         <Footer />
       </div>
@@ -2247,6 +2260,7 @@ function App() {
                 <div className="flex flex-col sm:flex-row gap-3">
                   <a
                     href={whatsappUrl(`Mi tablero de arquitrivia para jugar en clase: ${shareUrl}`)}
+                    onClick={() => track('share', { channel: 'whatsapp', link: 'play' })}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 bg-[#25D366] text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs md:text-sm flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
@@ -2263,6 +2277,7 @@ function App() {
                 </div>
               </div>
               <a
+                onClick={() => track('share', { channel: 'email', link: 'play' })}
                 href={mailtoUrl('Mi tablero de arquitrivia', `Este es el link de mi tablero para jugar en clase:\n${shareUrl}${editKey ? `\n\nLink PRIVADO para editarlo (no compartir):\n${editUrl}` : ''}`)}
                 className="mt-3 inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-black underline hover:text-[#ff3366]"
               >
@@ -2277,6 +2292,7 @@ function App() {
                 <div className="flex flex-col sm:flex-row gap-3">
                   <a
                     href={whatsappUrl(`Link PRIVADO para editar mi tablero de arquitrivia (no compartir): ${editUrl}`)}
+                    onClick={() => track('share', { channel: 'whatsapp', link: 'edit' })}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 bg-white text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all"
@@ -2521,13 +2537,13 @@ function App() {
               <div className="flex gap-4 items-start">
                 <div className="bg-[#00ff66] border-4 border-black w-10 h-10 shrink-0 flex items-center justify-center font-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">1</div>
                 <p className="font-medium text-gray-700 leading-relaxed pt-1">
-                  <strong>Acierta o castiga.</strong> Suma quien acierta. Resta quien intenta y falla. Quien se queda callado, ni gana ni pierde.
+                  <strong>Acierta o castiga.</strong> Por turnos: el equipo en turno elige y tiene que contestar. Acierta, suma. Falla o se queda callado, resta.
                 </p>
               </div>
               <div className="flex gap-4 items-start">
                 <div className="bg-[#00d0ff] border-4 border-black w-10 h-10 shrink-0 flex items-center justify-center font-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">2</div>
                 <p className="font-medium text-gray-700 leading-relaxed pt-1">
-                  <strong>El reloj no perdona.</strong> 20 segundos por pregunta. Si llega a cero sin respuesta, el equipo pierde el turno — pero no pierde puntos.
+                  <strong>El reloj no perdona.</strong> 20 segundos por pregunta. Si llega a cero sin respuesta, cuenta como error: resta y pasa el turno.
                 </p>
               </div>
               <div className="flex gap-4 items-start">
@@ -2562,8 +2578,8 @@ function App() {
       <header className="relative z-10 border-b-4 border-black bg-white px-4 md:px-6 py-3 flex justify-between items-center shadow-[0px_4px_0px_0px_rgba(0,0,0,1)] shrink-0">
         <div className="flex gap-4 overflow-x-auto hide-scrollbar flex-1 items-center justify-start md:justify-center pr-4">
           {teams.map(t => (
-            <div key={t.id} className="flex flex-col items-center bg-white px-4 md:px-6 py-2 border-4 border-black min-w-[120px] md:min-w-[140px] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] shrink-0">
-              <span className="text-[10px] font-black uppercase tracking-widest truncate w-full text-center mb-1">{t.name}</span>
+            <div key={t.id} aria-current={currentTeam?.id === t.id ? 'true' : undefined} className={`flex flex-col items-center px-4 md:px-6 py-2 border-4 border-black min-w-[120px] md:min-w-[140px] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] shrink-0 ${currentTeam?.id === t.id ? 'bg-[#ffe600] -translate-y-1' : 'bg-white'}`}>
+              <span className="text-[10px] font-black uppercase tracking-widest truncate w-full text-center mb-1">{currentTeam?.id === t.id ? `▶ Turno · ${t.name}` : t.name}</span>
               <span className="text-2xl md:text-3xl font-black">{t.score}</span>
             </div>
           ))}
@@ -2666,6 +2682,11 @@ function App() {
 
               {!showAnswer ? (
                 <>
+                  {currentTeam && (
+                    <div className="inline-block bg-[#ffe600] border-4 border-black px-5 py-2 font-black text-xl md:text-2xl uppercase tracking-wide mb-8 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                      Contesta: {currentTeam.name}
+                    </div>
+                  )}
                   {timeLeft === 0 && (
                     <div className="text-[#ff3366] font-black text-3xl uppercase tracking-widest mb-8 animate-bounce">
                       ¡TIEMPO AGOTADO!
@@ -2686,40 +2707,33 @@ function App() {
                   </div>
 
                   <div className="bg-[#faf9f6] border-4 border-black p-8 max-w-5xl mx-auto shadow-inner">
-                    <h3 className="text-black font-black mb-6 uppercase tracking-widest text-lg">Asignar Puntos</h3>
-                    <div className="flex flex-wrap justify-center gap-6">
-                      {teams.map(t => (
-                        <div key={t.id} className="flex flex-col bg-white border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] overflow-hidden min-w-[200px]">
-                          <div className="bg-black text-white text-center font-black py-3 px-6 text-sm uppercase tracking-widest border-b-4 border-black">
-                            {t.name}
-                          </div>
-                          <div className="flex items-stretch h-full">
-                            <button
-                              onClick={() => handleAwardPoints(t.id, activeQuestion.points)}
-                              className="flex-1 hover:bg-[#00ff66] text-black px-4 py-5 flex flex-col items-center justify-center gap-1 transition-colors border-r-4 border-black group"
-                              title="Respuesta Correcta"
-                            >
-                              <Check size={32} strokeWidth={4} className="group-hover:scale-110 transition-transform" />
-                              <span className="font-black text-2xl">+{activeQuestion.points}</span>
-                            </button>
-                            <button
-                              onClick={() => handleAwardPoints(t.id, -activeQuestion.points)}
-                              className="flex-1 hover:bg-[#ff3366] hover:text-white text-black px-4 py-5 flex flex-col items-center justify-center gap-1 transition-colors group"
-                              title="Respuesta Incorrecta"
-                            >
-                              <X size={32} strokeWidth={4} className="group-hover:scale-110 transition-transform" />
-                              <span className="font-black text-2xl">-{activeQuestion.points}</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <h3 className="text-black font-black mb-6 uppercase tracking-widest text-lg">Contestó: {currentTeam?.name}</h3>
+                    {currentTeam && (
+                      <div className="flex flex-col sm:flex-row justify-center gap-6">
+                        <button
+                          onClick={() => handleAwardPoints(currentTeam.id, activeQuestion.points)}
+                          className="flex-1 max-w-sm bg-white hover:bg-[#00ff66] text-black border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] px-6 py-6 flex flex-col items-center justify-center gap-2 transition-all"
+                        >
+                          <Check size={40} strokeWidth={4} />
+                          <span className="font-black text-xl uppercase tracking-wide">Correcta</span>
+                          <span className="font-black text-3xl">+{activeQuestion.points}</span>
+                        </button>
+                        <button
+                          onClick={() => handleAwardPoints(currentTeam.id, -activeQuestion.points)}
+                          className="flex-1 max-w-sm bg-white hover:bg-[#ff3366] hover:text-white text-black border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] px-6 py-6 flex flex-col items-center justify-center gap-2 transition-all"
+                        >
+                          <X size={40} strokeWidth={4} />
+                          <span className="font-black text-xl uppercase tracking-wide">Falló o no contestó</span>
+                          <span className="font-black text-3xl">-{activeQuestion.points}</span>
+                        </button>
+                      </div>
+                    )}
 
                     <button
                       onClick={markQuestionAnswered}
                       className="mt-10 px-8 py-4 font-bold uppercase tracking-widest hover:bg-gray-200 border-4 border-transparent hover:border-black transition-all"
                     >
-                      Cerrar sin asignar puntos
+                      Anular pregunta (sin puntos, mismo turno)
                     </button>
                   </div>
                 </div>
@@ -2750,7 +2764,7 @@ function App() {
                 <div>
                   <h3 className="text-xl md:text-2xl font-black uppercase mb-2">Acierta o Castiga</h3>
                   <p className="font-bold text-gray-700 leading-relaxed text-sm md:text-lg">
-                    Dar la respuesta correcta suma los puntos. Responder mal <strong className="text-[#ff3366]">resta los puntos</strong> de tu marcador. Si no saben, mejor no respondan.
+                    Se juega por turnos. El equipo en turno elige y tiene que contestar: acertar suma los puntos; fallar o quedarse callado <strong className="text-[#ff3366]">resta los puntos</strong> de su marcador.
                   </p>
                 </div>
               </div>
@@ -2759,7 +2773,7 @@ function App() {
                 <div>
                   <h3 className="text-xl md:text-2xl font-black uppercase mb-2">El Reloj Implacable</h3>
                   <p className="font-bold text-gray-700 leading-relaxed text-sm md:text-lg">
-                    Tienen <strong>20 segundos</strong> para dar su respuesta definitiva. Si el reloj llega a cero, el tiempo se agota y nadie gana ni pierde.
+                    Tienen <strong>20 segundos</strong> para dar su respuesta definitiva. Si el reloj llega a cero sin respuesta, cuenta como error: se restan los puntos y pasa el turno.
                   </p>
                 </div>
               </div>
