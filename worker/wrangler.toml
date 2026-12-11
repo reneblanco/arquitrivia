@@ -1,0 +1,13 @@
+# Worker de IA de arquitrivia: convierte un temario (PDF, Word o texto) en un tablero.
+# Deploy: npx wrangler deploy (desde esta carpeta, con sesión de Cloudflare).
+name = "arquitrivia-ia"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[ai]
+binding = "AI"
+
+[vars]
+# Orígenes que pueden llamar al Worker (separados por coma). Los deploy previews de Netlify se aceptan aparte.
+ALLOWED_ORIGINS = "https://arquitrivia.com,https://www.arquitrivia.com,http://localhost:5173,http://localhost:4173"
+MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"

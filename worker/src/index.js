@@ -1,0 +1,147 @@
+// arquitrivia-ia: recibe un temario y regresa un tablero listo para el editor.
+// POST /generate  (multipart/form-data)
+//   file:        PDF, DOCX, TXT o MD (opcional si viene text)
+//   text:        texto pegado (opcional si viene file)
+//   categories:  número de categorías, 3 a 6 (default 4)
+//   subject:     materia o tema (opcional, ayuda a la IA)
+// Respuesta: { categories: [{ name, questions: [{ points, q, a }] }] }
+
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_SOURCE_CHARS = 24000; // ~6-8k tokens: alcanza para un temario y cuida la cuota gratis
+const POINTS = [100, 200, 300, 400, 500];
+const FILE_TYPES = ['.pdf', '.docx', '.txt', '.md'];
+
+function corsHeaders(origin, env) {
+  const allowed = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const ok = origin && (allowed.includes(origin) || /^https:\/\/[a-z0-9-]+--arquitrivia\.netlify\.app$/.test(origin));
+  return ok
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' }
+    : null;
+}
+
+function json(body, status, cors) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...(cors || {}) } });
+}
+
+async function extractText(file, env) {
+  const name = (file.name || 'temario').toLowerCase();
+  const ext = FILE_TYPES.find((e) => name.endsWith(e));
+  if (!ext) throw new UserError('Sube un PDF, un Word (.docx) o un archivo de texto.');
+  if (file.size > MAX_FILE_BYTES) throw new UserError('El archivo pesa más de 8 MB. Prueba con solo las páginas del temario.');
+  if (ext === '.txt' || ext === '.md') return await file.text();
+  const result = await env.AI.toMarkdown({ name, blob: new Blob([await file.arrayBuffer()]) });
+  const doc = Array.isArray(result) ? result[0] : result;
+  if (!doc || doc.format === 'error') throw new UserError('No pudimos leer ese archivo. Si es un PDF escaneado (foto), prueba con uno que tenga texto.');
+  return doc.data || '';
+}
+
+class UserError extends Error {}
+
+export function buildPrompt({ source, nCategories, subject }) {
+  const system = `Eres un profesor universitario de arquitectura que arma tableros de trivia tipo concurso para repasar en clase.
+Con base en el TEMARIO del usuario, crea exactamente ${nCategories} categorías, cada una con exactamente 5 preguntas.
+Reglas:
+- Todo en español de México, claro y breve.
+- Las categorías salen de los temas principales del temario (nombres cortos, máximo 4 palabras).
+- Las 5 preguntas de cada categoría van de la más fácil (100 puntos) a la más difícil (500 puntos).
+- Si el temario ya trae preguntas organizadas por tema, respeta esas preguntas y ese orden.
+- Cada pregunta se puede contestar en voz alta en pocos segundos: una palabra, un nombre, un dato o una frase corta.
+- La respuesta va en "a", corta (máximo 12 palabras) y correcta según el temario. No inventes datos que no estén en el temario o que no sean conocimiento estándar de la materia.
+- No repitas preguntas ni respuestas.
+- Pregunta máximo 200 caracteres.`;
+  const user = `${subject ? `Materia: ${subject}\n\n` : ''}TEMARIO:\n${source}`;
+  return { system, user };
+}
+
+export function boardSchema(nCategories) {
+  return {
+    type: 'object',
+    properties: {
+      categories: {
+        type: 'array',
+        minItems: nCategories,
+        maxItems: nCategories,
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            questions: {
+              type: 'array', minItems: 5, maxItems: 5,
+              items: { type: 'object', properties: { q: { type: 'string' }, a: { type: 'string' } }, required: ['q', 'a'] },
+            },
+          },
+          required: ['name', 'questions'],
+        },
+      },
+    },
+    required: ['categories'],
+  };
+}
+
+const clean = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Normaliza lo que regrese el modelo al formato del editor (puntos por orden).
+export function normalizeBoard(raw, nCategories) {
+  let data = raw;
+  if (typeof data === 'string') {
+    const m = data.match(/\{[\s\S]*\}/);
+    data = m ? JSON.parse(m[0]) : null;
+  }
+  const cats = Array.isArray(data?.categories) ? data.categories : [];
+  const out = cats
+    .map((c) => ({
+      name: clean(c?.name, 40),
+      questions: (Array.isArray(c?.questions) ? c.questions : [])
+        .map((q) => ({ q: clean(q?.q, 220), a: clean(q?.a, 120) }))
+        .filter((q) => q.q && q.a)
+        .slice(0, 5)
+        .map((q, i) => ({ points: POINTS[i], ...q })),
+    }))
+    .filter((c) => c.name && c.questions.length >= 3)
+    .slice(0, nCategories);
+  if (out.length === 0) throw new UserError('La IA no logró armar el tablero con ese archivo. Prueba con un temario más claro o con menos páginas.');
+  return { categories: out };
+}
+
+async function handleGenerate(request, env, cors) {
+  const form = await request.formData();
+  const nCategories = Math.min(6, Math.max(3, parseInt(form.get('categories'), 10) || 4));
+  const subject = clean(form.get('subject'), 80);
+  const file = form.get('file');
+  let source = clean(form.get('text'), MAX_SOURCE_CHARS * 2);
+  if (file && typeof file !== 'string') source = await extractText(file, env);
+  source = String(source || '').replace(/\n{3,}/g, '\n\n').trim();
+  if (source.length < 80) throw new UserError('El temario está casi vacío. Sube un archivo con más texto.');
+  if (source.length > MAX_SOURCE_CHARS) source = source.slice(0, MAX_SOURCE_CHARS);
+
+  const { system, user } = buildPrompt({ source, nCategories, subject });
+  const result = await env.AI.run(env.MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    response_format: { type: 'json_schema', json_schema: boardSchema(nCategories) },
+    max_tokens: 3000,
+    temperature: 0.4,
+  });
+  const board = normalizeBoard(result?.response ?? result, nCategories);
+  return json({ ...board, truncated: source.length >= MAX_SOURCE_CHARS }, 200, cors);
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = corsHeaders(request.headers.get('Origin'), env);
+    if (request.method === 'OPTIONS') return new Response(null, { status: cors ? 204 : 403, headers: cors || {} });
+    const url = new URL(request.url);
+    if (url.pathname !== '/generate' || request.method !== 'POST') return json({ error: 'No encontrado' }, 404, cors);
+    if (!cors) return json({ error: 'Origen no permitido' }, 403);
+    try {
+      return await handleGenerate(request, env, cors);
+    } catch (err) {
+      if (err instanceof UserError) return json({ error: err.message }, 400, cors);
+      const msg = String(err?.message || err);
+      console.error('generate failed', msg);
+      if (/neuron|quota|limit|429|capacity/i.test(msg)) {
+        return json({ error: 'Por hoy se acabó la cuota gratis de la IA. Intenta mañana o arma el tablero a mano.' }, 429, cors);
+      }
+      return json({ error: 'Algo falló al generar el tablero. Intenta otra vez en un momento.' }, 500, cors);
+    }
+  },
+};

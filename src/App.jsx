@@ -5,7 +5,7 @@ import {
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
   Trophy, ArrowUpRight, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
-  Link, MessageCircle, Cloud, Loader2
+  Link, MessageCircle, Cloud, Loader2, Sparkles, FileUp
 } from 'lucide-react';
 
 import { initializeApp } from "firebase/app";
@@ -162,6 +162,8 @@ function extractDeepLinkCode(pathname) {
 // Se carga solo si hay VITE_POSTHOG_KEY. Sin llave, track() no hace nada.
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com';
+// Worker de Cloudflare que convierte un temario en tablero (worker/). Sin URL, la función no aparece.
+const AI_URL = import.meta.env.VITE_AI_URL;
 let posthogPromise = null;
 function getPosthog() {
   if (!POSTHOG_KEY) return null;
@@ -583,6 +585,11 @@ function App() {
   const [editKey, setEditKey] = useState(() => (saved.boardCode ? getStoredEditKey(saved.boardCode) : null));
   const [editLinkJustCopied, setEditLinkJustCopied] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [aiFile, setAiFile] = useState(null);
+  const [aiSubject, setAiSubject] = useState('');
+  const [aiCategories, setAiCategories] = useState(4);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
 
   // Comentarios / Guestbook
   const [comments, setComments] = useState([]);
@@ -1034,6 +1041,43 @@ function App() {
 
   const handleStartFreshBoard = () => {
     setShowFreshBoardConfirm(true);
+  };
+
+  // Sube el temario al Worker de IA y llena el editor con el tablero que regresa.
+  const handleGenerateFromFile = async () => {
+    if (!AI_URL || !aiFile || aiLoading) return;
+    setAiLoading(true);
+    setAiError('');
+    const startedAt = Date.now();
+    track('ai_generate_started', { ext: aiFile.name.split('.').pop()?.toLowerCase(), kb: Math.round(aiFile.size / 1024), categories: aiCategories });
+    try {
+      const form = new FormData();
+      form.append('file', aiFile);
+      form.append('categories', String(aiCategories));
+      if (aiSubject.trim()) form.append('subject', aiSubject.trim());
+      const res = await fetch(`${AI_URL.replace(/\/$/, '')}/generate`, { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.categories)) throw new Error(data.error || 'No se pudo generar el tablero. Intenta otra vez.');
+      const stamp = Date.now();
+      const cats = data.categories.map((c, ci) => ({
+        name: c.name,
+        questions: c.questions.map((q, qi) => ({ id: `${stamp}-${ci}-${qi}`, points: q.points, q: q.q, a: q.a, answered: false })),
+      }));
+      setEditingCategories(cats);
+      setActiveEditCatIndex(0);
+      setBoardCode('');
+      setEditKey(null);
+      setAiFile(null);
+      track('ai_generate_done', { seconds: Math.round((Date.now() - startedAt) / 1000), categories: cats.length, truncated: Boolean(data.truncated) });
+      showToast('success', data.truncated
+        ? 'Listo. Tu temario era largo y usamos solo la primera parte: revisa las preguntas y guárdalo.'
+        : 'Listo. Revisa las preguntas, corrige lo que haga falta y guárdalo.');
+    } catch (err) {
+      setAiError(err.message || 'No se pudo generar el tablero.');
+      track('ai_generate_failed', { message: String(err.message || '').slice(0, 120) });
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const handleConfirmFreshBoard = () => {
@@ -2062,6 +2106,57 @@ function App() {
         </header>
 
         <main className="relative z-10 flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto pb-20">
+          {AI_URL && (
+            <section className="bg-[#ffe600] border-4 border-black p-6 md:p-8 mb-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+              <div className="flex items-start gap-4 mb-5">
+                <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={28} /></div>
+                <div>
+                  <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Arma el tablero con tu temario</h2>
+                  <p className="font-bold text-sm md:text-base">Sube tu temario en PDF o Word y la IA te propone las categorías y las preguntas, de la más fácil (100) a la más difícil (500). Luego las revisas y corriges aquí abajo.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
+                <label className="relative bg-white border-4 border-black p-4 cursor-pointer hover:bg-[#faf9f6] flex items-center gap-3 min-w-0">
+                  <FileUp size={24} className="shrink-0" />
+                  <span className="font-black uppercase text-sm truncate">{aiFile ? aiFile.name : 'Elegir PDF o Word'}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                    onChange={(e) => { setAiFile(e.target.files?.[0] || null); setAiError(''); }}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </label>
+                <div className="grid grid-cols-[1fr_auto] gap-3">
+                  <input
+                    type="text"
+                    value={aiSubject}
+                    onChange={(e) => setAiSubject(e.target.value.slice(0, 80))}
+                    placeholder="Materia (opcional)"
+                    className="w-full bg-white border-4 border-black px-4 py-3 font-bold focus:outline-none min-w-0"
+                  />
+                  <select
+                    value={aiCategories}
+                    onChange={(e) => setAiCategories(Number(e.target.value))}
+                    className="bg-white border-4 border-black px-3 py-3 font-black"
+                    aria-label="Número de categorías"
+                  >
+                    {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} categorías</option>)}
+                  </select>
+                </div>
+                <button
+                  onClick={handleGenerateFromFile}
+                  disabled={!aiFile || aiLoading}
+                  className="bg-black text-white border-4 border-black px-6 py-4 font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {aiLoading ? <><Loader2 size={18} className="animate-spin" /> Armando…</> : <>Generar tablero</>}
+                </button>
+              </div>
+              {aiLoading && <p className="mt-4 font-bold">Leyendo tu temario y escribiendo preguntas. Tarda entre 20 y 60 segundos.</p>}
+              {aiError && <p className="mt-4 bg-white border-4 border-black px-4 py-3 font-bold text-[#ff3366]">{aiError}</p>}
+              <p className="mt-4 text-xs font-bold uppercase tracking-widest">Ojo: reemplaza las preguntas que tengas en el editor. La IA se puede equivocar, revisa antes de jugar.</p>
+            </section>
+          )}
+
           <div className="bg-[#faf9f6] border-4 border-black p-6 mb-8 flex flex-col md:flex-row gap-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] items-center">
             <div className="bg-[#00d0ff] border-4 border-black p-4 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <Info size={32} />
