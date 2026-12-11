@@ -80,7 +80,7 @@ Reglas:
 - Todo en español de México.
 - Las categorías salen de los temas principales del temario (nombres cortos, máximo 3 palabras).
 - Las preguntas de cada categoría van ordenadas de la más fácil (algo que todo el grupo debería saber) a la más difícil (un detalle, dato numérico o caso específico del temario).
-- Si el temario ya trae preguntas organizadas por tema, respeta esas preguntas y ese orden.
+- Si el documento es un cuestionario con temas, preguntas y respuestas (formato "Tema 1: ...", "1. pregunta", "Respuesta: ..."), cada tema es una categoría y usas esas preguntas y respuestas tal cual, en ese orden; solo corrige faltas de ortografía. No agregues preguntas que el maestro no escribió.
 - REGLA MÁS IMPORTANTE: usa SOLO información que aparece en el TEMARIO. Cada respuesta tiene que estar escrita en el temario (la misma palabra, nombre, cifra o término).
 - Nunca inventes ni completes cifras, normas, fechas, nombres u obras que no estén en el temario. Si el temario no trae un dato, no hagas esa pregunta.
 - Si el temario es corto o pobre, haz preguntas más sencillas pero fieles al texto.
