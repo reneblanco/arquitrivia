@@ -1910,7 +1910,7 @@ function App() {
                   <li><strong>Identificador anónimo de sesión.</strong> Cuando entras a arquitrivia, Firebase te asigna un ID anónimo aleatorio. No tiene tu nombre, tu correo ni nada identificable. Solo sirve para que puedas guardar tableros y postear comentarios.</li>
                   <li><strong>Tableros que creas.</strong> Si guardas un tablero en la nube, almacenamos su contenido (categorías, preguntas, respuestas) junto con el identificador de su link.</li>
                   <li><strong>Comentarios y testimonios.</strong> Si dejas un comentario, guardamos el nombre que escribes, tu rol, institución (si la diste), texto y la imagen opcional que subiste.</li>
-                  <li><strong>Estadísticas anónimas de uso.</strong> Contamos cuántas partidas se han jugado en total. No rastreamos quién las juega.</li>
+                  <li><strong>Estadísticas anónimas de uso.</strong> Contamos cuántas partidas se han jugado y medimos de forma anónima cómo se usa el sitio (qué pantallas se visitan, qué botones se usan y grabaciones anónimas de la sesión, con lo que escribes oculto). Sirve solo para mejorar arquitrivia y no está ligado a tu nombre ni a tu correo.</li>
                 </ul>
               </section>
 
@@ -1919,7 +1919,7 @@ function App() {
                 <ul className="list-disc list-inside space-y-2">
                   <li>Tu correo electrónico</li>
                   <li>Tu nombre real (a menos que lo escribas tú al postear comentario)</li>
-                  <li>Tu ubicación</li>
+                  <li>Tu ubicación precisa (solo un país o ciudad aproximados, para estadísticas)</li>
                   <li>Información de pago (no cobramos)</li>
                   <li>Tu actividad fuera de arquitrivia.com</li>
                 </ul>
@@ -1931,12 +1931,14 @@ function App() {
                 <ul className="list-disc list-inside space-y-2 mt-3">
                   <li><strong>Firebase (Google):</strong> autenticación anónima y base de datos de tableros y comentarios.</li>
                   <li><strong>Netlify:</strong> hosting del sitio.</li>
+                  <li><strong>PostHog:</strong> estadísticas anónimas de uso.</li>
+                  <li><strong>Cloudinary:</strong> imágenes de los comentarios.</li>
                 </ul>
               </section>
 
               <section>
                 <h2 className="text-lg md:text-xl font-black uppercase mb-2">Cookies</h2>
-                <p>arquitrivia no usa cookies de marketing ni de tracking de terceros. Sí usamos almacenamiento local del navegador (localStorage) para guardar tu progreso de partida actual — eso vive solo en tu dispositivo y no nos llega a nosotros.</p>
+                <p>arquitrivia no usa cookies de marketing ni de publicidad. Usamos almacenamiento local del navegador (localStorage) para guardar tu partida actual y un identificador anónimo de estadísticas. No vendemos ni compartimos estos datos con anunciantes.</p>
               </section>
 
               <section>
