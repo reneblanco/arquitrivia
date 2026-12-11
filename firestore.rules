@@ -17,15 +17,35 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // TABLEROS: lectura pública, solo el creador puede modificar el suyo
+    // TABLEROS: lectura pública. Modifica el creador o quien abrió el link privado de edición.
     match /boards/{boardId} {
       allow read: if true;
       allow create: if request.auth != null
                     && request.resource.data.creatorUid == request.auth.uid;
       allow update: if request.auth != null
-                    && resource.data.creatorUid == request.auth.uid
-                    && request.resource.data.creatorUid == request.auth.uid;
+                    && request.resource.data.creatorUid == resource.data.creatorUid
+                    && (resource.data.creatorUid == request.auth.uid
+                        || exists(/databases/$(database)/documents/boardEditors/$(boardId + '_' + request.auth.uid)));
       allow delete: if false;
+    }
+
+    // LLAVES DE EDICIÓN: secretas (nadie las lee). Solo el creador crea la llave de su tablero, una vez.
+    match /boardKeys/{boardId} {
+      allow read, update, delete: if false;
+      allow create: if request.auth != null
+                    && get(/databases/$(database)/documents/boards/$(boardId)).data.creatorUid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['key'])
+                    && request.resource.data.key is string
+                    && request.resource.data.key.size() >= 20;
+    }
+
+    // EDITORES: quien abre /e/CODIGO/LLAVE se registra aquí si la llave coincide.
+    match /boardEditors/{editorId} {
+      allow read, update, delete: if false;
+      allow create: if request.auth != null
+                    && request.resource.data.keys().hasOnly(['boardId', 'key'])
+                    && editorId == request.resource.data.boardId + '_' + request.auth.uid
+                    && request.resource.data.key == get(/databases/$(database)/documents/boardKeys/$(request.resource.data.boardId)).data.key;
     }
 
     // ESTADÍSTICAS: lectura pública, solo se puede incrementar de 1 en 1

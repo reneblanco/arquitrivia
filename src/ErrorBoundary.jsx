@@ -21,7 +21,7 @@ class ErrorBoundary extends React.Component {
   handleGoHome = () => {
     try {
       localStorage.removeItem('arquitrivia-save');
-    } catch (e) {
+    } catch {
       // ignore
     }
     window.location.href = '/';

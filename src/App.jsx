@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Play, RotateCcw, Plus, Trash2, Check, X, AlertTriangle, Layers,
-  ChevronRight, Settings, Save, ArrowLeft, Lightbulb, MonitorPlay,
+  Play, RotateCcw, Plus, Trash2, Check, X, AlertTriangle,
+  ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
   Trophy, ArrowUpRight, BookOpen, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
   Link, MessageCircle, Cloud, Search, Loader2
@@ -146,13 +146,46 @@ const GAMESTATE_TO_ROUTE = {
 };
 
 function pathToGameState(pathname) {
-  if (pathname.startsWith('/b/')) return 'deepLinkLoading';
+  if (pathname.startsWith('/b/') || pathname.startsWith('/e/')) return 'deepLinkLoading';
   return ROUTE_TO_GAMESTATE[pathname] || 'landing';
 }
 
 function extractDeepLinkCode(pathname) {
   const match = pathname.match(/^\/b\/([A-Za-z0-9-]+)\/?$/);
   return match ? match[1].toUpperCase() : null;
+}
+
+// Link privado para editar: /e/ARQ-X7B2/<llave secreta>
+function extractEditLink(pathname) {
+  const match = pathname.match(/^\/e\/([A-Za-z0-9-]+)\/([A-Za-z0-9]+)\/?$/);
+  return match ? { code: match[1].toUpperCase(), key: match[2] } : null;
+}
+
+// Llaves de edición guardadas en este navegador, por código de tablero.
+const EDIT_KEYS_STORAGE = 'arquitrivia-edit-keys';
+function getStoredEditKey(code) {
+  try {
+    return (JSON.parse(localStorage.getItem(EDIT_KEYS_STORAGE)) || {})[code] || null;
+  } catch {
+    return null;
+  }
+}
+function storeEditKey(code, key) {
+  try {
+    const all = JSON.parse(localStorage.getItem(EDIT_KEYS_STORAGE)) || {};
+    all[code] = key;
+    localStorage.setItem(EDIT_KEYS_STORAGE, JSON.stringify(all));
+  } catch {
+    // sin localStorage: el link de edición sigue funcionando, solo no se recuerda aquí
+  }
+}
+function generateEditKey() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 24);
+}
+function whatsappUrl(text) {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 // --- LIBRERÍA DE TABLEROS PRECARGADOS ---
@@ -399,6 +432,55 @@ const PRELOADED_BOARDS = [
   }
 ];
 
+// --- COMPONENTES COMPARTIDOS ---
+const Logo = ({ className = "", textColor = "text-black" }) => (
+  <div className={`flex items-center gap-2 font-black tracking-tighter ${className} shrink-0`}>
+    <Landmark className={textColor} strokeWidth={2.5} size={28} />
+    <span className={textColor}>arquitrivia</span>
+  </div>
+);
+
+function Footer() {
+  const navigate = useNavigate();
+  const setGameState = (st) => navigate(GAMESTATE_TO_ROUTE[st]);
+  return (
+  <footer className="border-t-4 border-black bg-white text-black py-12 shrink-0 mt-auto relative z-10">
+    <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
+      <Logo className="text-3xl" textColor="text-black" />
+      <button
+        onClick={() => setGameState('about')}
+        className="font-black uppercase tracking-widest text-sm text-black bg-[#faf9f6] border-4 border-black px-6 py-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
+      >
+        Hablemos →
+      </button>
+    </div>
+
+    <div className="max-w-7xl mx-auto px-6 border-t-2 border-black/20 pt-6 mt-4 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-black/60">
+      <span>© {new Date().getFullYear()} arquitrivia. Todos los derechos reservados.</span>
+      <div className="flex flex-wrap gap-4 items-center">
+        <button onClick={() => setGameState('privacy')} className="hover:text-black transition-colors underline">Privacidad</button>
+        <button onClick={() => setGameState('terms')} className="hover:text-black transition-colors underline">Términos</button>
+        <span>Made with ❤️ in 🇲🇽 by <a href="https://reneblanco.com" target="_blank" rel="noopener noreferrer" className="text-black hover:text-[#ffe600] transition-colors underline font-black">reneblanco</a></span>
+      </div>
+    </div>
+  </footer>
+);
+}
+
+// Lee una sola vez lo que el usuario dejó guardado en este navegador
+// (equipos, tableros, código). No restauramos gameState: siempre arrancamos en 'landing'.
+function loadSaved() {
+  try {
+    return JSON.parse(localStorage.getItem('arquitrivia-save')) || {};
+  } catch (e) {
+    console.error("Error cargando partida guardada", e);
+    return {};
+  }
+}
+
+const COMMENT_COLORS = ["#ffe600", "#00d0ff", "#00ff66", "#ff3366", "#ff8c00"];
+const pickCommentColor = () => COMMENT_COLORS[Math.floor(Math.random() * COMMENT_COLORS.length)];
+
 function App() {
   // gameState ahora deriva de la URL (vía React Router). setGameState wrappea navigate
   // para no tener que cambiar todo el código que ya usa esta API.
@@ -410,14 +492,15 @@ function App() {
     if (path !== undefined) navigate(path);
   };
 
-  const [teams, setTeams] = useState([]);
+  const [saved] = useState(loadSaved);
+  const [teams, setTeams] = useState(saved.teams || []);
   const [newTeamName, setNewTeamName] = useState("");
   const [user, setUser] = useState(null);
 
   // Tablero
-  const [selectedBoardId, setSelectedBoardId] = useState(PRELOADED_BOARDS[0].id);
-  const [categories, setCategories] = useState(PRELOADED_BOARDS[0].categories);
-  const [customCategories, setCustomCategories] = useState(JSON.parse(JSON.stringify(PRELOADED_BOARDS[0].categories)));
+  const [selectedBoardId, setSelectedBoardId] = useState(saved.selectedBoardId || PRELOADED_BOARDS[0].id);
+  const [categories, setCategories] = useState(saved.categories || PRELOADED_BOARDS[0].categories);
+  const [customCategories, setCustomCategories] = useState(() => saved.customCategories || JSON.parse(JSON.stringify(PRELOADED_BOARDS[0].categories)));
 
   const [activeQuestion, setActiveQuestion] = useState(null);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -437,7 +520,9 @@ function App() {
   // Editor y Cloud
   const [editingCategories, setEditingCategories] = useState([]);
   const [activeEditCatIndex, setActiveEditCatIndex] = useState(0);
-  const [boardCode, setBoardCode] = useState("");
+  const [boardCode, setBoardCode] = useState(saved.boardCode || "");
+  const [editKey, setEditKey] = useState(() => (saved.boardCode ? getStoredEditKey(saved.boardCode) : null));
+  const [editLinkJustCopied, setEditLinkJustCopied] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [searchCloudCode, setSearchCloudCode] = useState("");
   const [isSearching, setIsSearching] = useState(false);
@@ -527,6 +612,47 @@ function App() {
   // Cuando alguien abre arquitrivia.com/b/ARQ-X7B2, cargamos ese tablero
   // automáticamente y lo mandamos a /setup con todo precargado.
   useEffect(() => {
+    const editLink = extractEditLink(location.pathname);
+    if (!editLink || !user) return;
+
+    let cancelled = false;
+    (async () => {
+      const { code, key } = editLink;
+      try {
+        const docSnap = await getDoc(doc(db, "boards", code));
+        if (cancelled) return;
+        if (!docSnap.exists()) {
+          showToast('error', `No encontramos un tablero con el código ${code}.`);
+          navigate('/', { replace: true });
+          return;
+        }
+        // Registra este navegador como editor. Las reglas de Firestore validan la llave.
+        if (docSnap.data().creatorUid !== user.uid) {
+          await setDoc(doc(db, "boardEditors", `${code}_${user.uid}`), { boardId: code, key });
+        }
+        if (cancelled) return;
+        storeEditKey(code, key);
+        const boardData = docSnap.data();
+        setCustomCategories(boardData.categories);
+        setEditingCategories(JSON.parse(JSON.stringify(boardData.categories)));
+        setActiveEditCatIndex(0);
+        setBoardCode(code);
+        setEditKey(key);
+        setSelectedBoardId('custom');
+        showToast('success', `Editando tu tablero ${code}.`);
+        navigate('/editor', { replace: true });
+      } catch (error) {
+        if (cancelled) return;
+        console.error('Error en link de edición:', error);
+        showToast('error', 'Este link de edición no es válido. Revisa que lo hayas copiado completo.');
+        navigate('/', { replace: true });
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [location.pathname, user]);
+
+  useEffect(() => {
     const code = extractDeepLinkCode(location.pathname);
     if (!code) return;
 
@@ -540,6 +666,7 @@ function App() {
           const boardData = docSnap.data();
           setCustomCategories(boardData.categories);
           setBoardCode(boardData.code);
+          setEditKey(getStoredEditKey(boardData.code));
           setSelectedBoardId('custom');
           showToast('success', `Tablero ${code} cargado. Configura tu partida.`);
           navigate('/setup', { replace: true });
@@ -616,6 +743,7 @@ function App() {
   // --- UX: si entras directo a /editor (refresh o URL), inicializa el editor con los datos guardados ---
   useEffect(() => {
     if (gameState === 'editor' && editingCategories.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza el editor al entrar directo por URL
       setEditingCategories(JSON.parse(JSON.stringify(customCategories)));
       setActiveEditCatIndex(0);
     }
@@ -649,22 +777,6 @@ function App() {
   // Cuando alguien entra a arquitrivia.com SIEMPRE arranca en el landing.
   // Pero conservamos los datos de su trabajo (tableros, equipos, código) para
   // que cuando navegue al editor o al setup, su info previa siga ahí.
-  useEffect(() => {
-    const savedData = localStorage.getItem('arquitrivia-save');
-    if (savedData) {
-      try {
-        const parsed = JSON.parse(savedData);
-        // Nota: NO restauramos gameState. Siempre arrancamos en 'landing'.
-        if (parsed.teams) setTeams(parsed.teams);
-        if (parsed.categories) setCategories(parsed.categories);
-        if (parsed.customCategories) setCustomCategories(parsed.customCategories);
-        if (parsed.selectedBoardId) setSelectedBoardId(parsed.selectedBoardId);
-        if (parsed.boardCode) setBoardCode(parsed.boardCode);
-      } catch (e) {
-        console.error("Error cargando partida guardada", e);
-      }
-    }
-  }, []);
 
   useEffect(() => {
     localStorage.setItem('arquitrivia-save', JSON.stringify({
@@ -674,15 +786,12 @@ function App() {
 
   // Lógica del Timer
   useEffect(() => {
-    let timer;
-    if (isTimerRunning && timeLeft > 0) {
-      timer = setInterval(() => {
-        setTimeLeft(prev => prev - 1);
-      }, 1000);
-    } else if (timeLeft === 0) {
-      setIsTimerRunning(false);
-    }
-    return () => clearInterval(timer);
+    if (!isTimerRunning || timeLeft <= 0) return;
+    const timer = setTimeout(() => {
+      setTimeLeft(timeLeft - 1);
+      if (timeLeft - 1 === 0) setIsTimerRunning(false);
+    }, 1000);
+    return () => clearTimeout(timer);
   }, [isTimerRunning, timeLeft]);
 
   // Funciones de juego
@@ -717,7 +826,7 @@ function App() {
       try {
         const statsRef = doc(db, "stats", "global");
         await updateDoc(statsRef, { gamesPlayed: increment(1) });
-      } catch (e) {
+      } catch {
         // Si el doc no existe aún, lo creamos con 36 (35 + 1)
         try {
           await setDoc(doc(db, "stats", "global"), { gamesPlayed: 36 }, { merge: true });
@@ -749,7 +858,7 @@ function App() {
       try {
         const statsRef = doc(db, "stats", "global");
         await updateDoc(statsRef, { gamesPlayed: increment(1) });
-      } catch (e) {
+      } catch {
         try {
           await setDoc(doc(db, "stats", "global"), { gamesPlayed: 36 }, { merge: true });
         } catch (innerErr) {
@@ -807,24 +916,76 @@ function App() {
     return code;
   };
 
+  // Crea un tablero nuevo con código libre y su llave privada de edición.
+  const createNewBoard = async (categoriesToSave) => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = generateRandomCode();
+      const existing = await getDoc(doc(db, "boards", code));
+      if (existing.exists()) continue;
+      await setDoc(doc(db, "boards", code), {
+        code,
+        categories: categoriesToSave,
+        updatedAt: serverTimestamp(),
+        creatorUid: user.uid
+      });
+      const key = generateEditKey();
+      try {
+        await setDoc(doc(db, "boardKeys", code), { key });
+        storeEditKey(code, key);
+        return { code, key };
+      } catch (err) {
+        console.error("No se pudo crear la llave de edición:", err);
+        return { code, key: null };
+      }
+    }
+    throw new Error("No se encontró un código libre");
+  };
+
   const handleSaveEditor = async () => {
     if (!user) return;
     setIsSaving(true);
 
     const newCustomCategories = JSON.parse(JSON.stringify(editingCategories));
-    const codeToSave = boardCode || generateRandomCode();
 
     try {
-      await setDoc(doc(db, "boards", codeToSave), {
-        code: codeToSave,
-        categories: newCustomCategories,
-        updatedAt: serverTimestamp(),
-        creatorUid: user.uid
-      });
-      setBoardCode(codeToSave);
+      let code = boardCode;
+      let key = editKey;
+      let savedAsCopy = false;
+
+      if (code) {
+        try {
+          // Solo actualiza preguntas; el dueño original (creatorUid) no cambia.
+          await updateDoc(doc(db, "boards", code), {
+            categories: newCustomCategories,
+            updatedAt: serverTimestamp()
+          });
+          // Tableros viejos sin llave: si soy el dueño, le creo una.
+          if (!key) {
+            const newKey = generateEditKey();
+            try {
+              await setDoc(doc(db, "boardKeys", code), { key: newKey });
+              storeEditKey(code, newKey);
+              key = newKey;
+            } catch {
+              // ya tenía llave creada en otro navegador; seguimos sin link de edición aquí
+            }
+          }
+        } catch (err) {
+          if (err?.code !== 'permission-denied' && err?.code !== 'not-found') throw err;
+          // Tablero de otra persona: guardamos una copia propia con código nuevo.
+          ({ code, key } = await createNewBoard(newCustomCategories));
+          savedAsCopy = true;
+        }
+      } else {
+        ({ code, key } = await createNewBoard(newCustomCategories));
+      }
+
+      setBoardCode(code);
+      setEditKey(key);
       setCustomCategories(newCustomCategories);
       setSelectedBoardId('custom');
       setGameState('editorSaved');
+      if (savedAsCopy) showToast('success', `Guardamos tu versión como un tablero nuevo: ${code}.`);
     } catch (error) {
       console.error("Error guardando tablero en la nube:", error);
       showToast('error', "Hubo un error al guardar en la nube. Revisa tu conexión e intenta de nuevo.");
@@ -848,6 +1009,7 @@ function App() {
         const boardData = docSnap.data();
         setCustomCategories(boardData.categories);
         setBoardCode(boardData.code);
+        setEditKey(getStoredEditKey(boardData.code));
         setSelectedBoardId('custom');
         setSearchCloudCode("");
       } else {
@@ -880,6 +1042,7 @@ function App() {
     setEditingCategories([blankCategory]);
     setActiveEditCatIndex(0);
     setBoardCode("");
+    setEditKey(null);
     setShowFreshBoardConfirm(false);
   };
 
@@ -889,6 +1052,12 @@ function App() {
     navigator.clipboard.writeText(shareUrl);
     setCodeJustCopied(true);
     setTimeout(() => setCodeJustCopied(false), 2500);
+  };
+
+  const handleCopyEditLink = () => {
+    navigator.clipboard.writeText(`${window.location.origin}/e/${boardCode}/${editKey}`);
+    setEditLinkJustCopied(true);
+    setTimeout(() => setEditLinkJustCopied(false), 2500);
   };
 
   const handlePlaySavedBoard = () => {
@@ -997,8 +1166,7 @@ function App() {
     if (!newCommentName.trim() || !newCommentText.trim() || !user) return;
 
     setIsSubmittingComment(true);
-    const colors = ["#ffe600", "#00d0ff", "#00ff66", "#ff3366", "#ff8c00"];
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const randomColor = pickCommentColor();
     const dateObj = new Date();
     const months = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
     const formattedDate = `${dateObj.getDate()} ${months[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
@@ -1059,37 +1227,6 @@ function App() {
     setActiveQuestion(null);
     setShowAnswer(false);
   };
-
-  // --- COMPONENTES COMPARTIDOS ---
-  const Logo = ({ className = "", textColor = "text-black" }) => (
-    <div className={`flex items-center gap-2 font-black tracking-tighter ${className} shrink-0`}>
-      <Landmark className={textColor} strokeWidth={2.5} size={28} />
-      <span className={textColor}>arquitrivia</span>
-    </div>
-  );
-
-  const Footer = () => (
-    <footer className="border-t-4 border-black bg-white text-black py-12 shrink-0 mt-auto relative z-10">
-      <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6 mb-8">
-        <Logo className="text-3xl" textColor="text-black" />
-        <button
-          onClick={() => setGameState('about')}
-          className="font-black uppercase tracking-widest text-sm text-black bg-[#faf9f6] border-4 border-black px-6 py-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
-        >
-          Hablemos →
-        </button>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-6 border-t-2 border-black/20 pt-6 mt-4 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-black/60">
-        <span>© {new Date().getFullYear()} arquitrivia. Todos los derechos reservados.</span>
-        <div className="flex flex-wrap gap-4 items-center">
-          <button onClick={() => setGameState('privacy')} className="hover:text-black transition-colors underline">Privacidad</button>
-          <button onClick={() => setGameState('terms')} className="hover:text-black transition-colors underline">Términos</button>
-          <span>Made with ❤️ in 🇲🇽 by <a href="https://reneblanco.com" target="_blank" rel="noopener noreferrer" className="text-black hover:text-[#ffe600] transition-colors underline font-black">reneblanco</a></span>
-        </div>
-      </div>
-    </footer>
-  );
 
   // --- VISTA: CARGA DE DEEP LINK (/b/:code) ---
   if (gameState === 'deepLinkLoading') {
@@ -2139,6 +2276,8 @@ function App() {
 
   // --- VISTA: POST-GUARDADO ---
   if (gameState === 'editorSaved') {
+    const shareUrl = `${window.location.origin}/b/${boardCode}`;
+    const editUrl = `${window.location.origin}/e/${boardCode}/${editKey}`;
     return (
       <div className="min-h-screen bg-[#00ff66] text-black font-sans relative flex flex-col overflow-x-hidden">
         {renderToast()}
@@ -2162,23 +2301,56 @@ function App() {
 
             <h1 className="text-3xl md:text-4xl font-black tracking-tighter mb-3 uppercase">¡Listo, tu tablero está vivo!</h1>
             <p className="text-base md:text-lg font-bold text-gray-700 mb-8 leading-relaxed">
-              Comparte el link con quien quieras — al abrirlo carga este tablero al instante, listo para jugar. O anota el código para usarlo después desde "¿Ya tienes código?" en la pantalla de inicio.
+              Abre este link en la compu del salón y tu tablero carga al instante, listo para jugar. Mándatelo a tu WhatsApp para tenerlo a la mano.
             </p>
 
             <div className="mb-8">
-              <label className="block font-black uppercase tracking-widest text-xs text-gray-500 mb-3">Link para compartir:</label>
-              <div className="bg-[#ffe600] border-4 border-black px-4 py-4 md:px-6 md:py-5 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-                <span className="font-mono font-bold text-sm md:text-base break-all flex-1 min-w-0">{typeof window !== 'undefined' ? window.location.origin : 'https://arquitrivia.com'}/b/{boardCode}</span>
-                <button
-                  onClick={handleCopyBoardCode}
-                  aria-label="Copiar link al portapapeles"
-                  className={`shrink-0 ${codeJustCopied ? 'bg-[#00ff66] text-black' : 'bg-black text-white hover:bg-white hover:text-black'} border-4 border-black px-4 py-2 md:px-5 md:py-3 font-black uppercase tracking-widest text-xs md:text-sm transition-colors flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]`}
-                >
-                  {codeJustCopied ? <><Check size={16} /> ¡Copiado!</> : <><Link size={16} /> Copiar link</>}
-                </button>
+              <label className="block font-black uppercase tracking-widest text-xs text-gray-500 mb-3">Link para jugar:</label>
+              <div className="bg-[#ffe600] border-4 border-black px-4 py-4 md:px-6 md:py-5 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                <span className="block font-mono font-bold text-sm md:text-base break-all mb-4">{shareUrl}</span>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <a
+                    href={whatsappUrl(`Mi tablero de arquitrivia para jugar en clase: ${shareUrl}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 bg-[#25D366] text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs md:text-sm flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
+                  >
+                    <MessageCircle size={18} /> Mándatelo por WhatsApp
+                  </a>
+                  <button
+                    onClick={handleCopyBoardCode}
+                    aria-label="Copiar link al portapapeles"
+                    className={`flex-1 ${codeJustCopied ? 'bg-[#00ff66] text-black' : 'bg-black text-white hover:bg-white hover:text-black'} border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs md:text-sm transition-colors flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]`}
+                  >
+                    {codeJustCopied ? <><Check size={16} /> ¡Copiado!</> : <><Link size={16} /> Copiar link</>}
+                  </button>
+                </div>
               </div>
-              <div className="mt-3 text-xs font-bold uppercase tracking-widest text-gray-500">O usa el código: <span className="font-mono text-black ml-1">{boardCode}</span></div>
+              <div className="mt-3 text-xs font-bold uppercase tracking-widest text-gray-500">Código de respaldo: <span className="font-mono text-black ml-1">{boardCode}</span></div>
             </div>
+
+            {editKey && (
+              <div className="mb-8 border-4 border-dashed border-black p-4 md:p-6 bg-[#faf9f6]">
+                <label className="block font-black uppercase tracking-widest text-xs text-gray-500 mb-2">Tu link privado para editar</label>
+                <p className="text-sm font-bold text-gray-700 mb-4">Con este link puedes corregir tus preguntas desde cualquier computadora o celular. No lo compartas: quien lo tenga puede cambiar tu tablero.</p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <a
+                    href={whatsappUrl(`Link PRIVADO para editar mi tablero de arquitrivia (no compartir): ${editUrl}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 bg-white text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all"
+                  >
+                    <MessageCircle size={16} /> Guardarlo en mi WhatsApp
+                  </a>
+                  <button
+                    onClick={handleCopyEditLink}
+                    className="flex-1 bg-white text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all"
+                  >
+                    {editLinkJustCopied ? <><Check size={16} /> ¡Copiado!</> : <><Link size={16} /> Copiar link de edición</>}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="border-t-4 border-black pt-8">
               <h2 className="font-black uppercase tracking-widest text-xs text-gray-500 mb-4">¿Y ahora?</h2>
