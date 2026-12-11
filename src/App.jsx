@@ -5,7 +5,7 @@ import {
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
   Trophy, ArrowUpRight, BookOpen, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
-  Link, MessageCircle, Cloud, Search, Loader2
+  Link, MessageCircle, Cloud, Loader2
 } from 'lucide-react';
 
 import { initializeApp } from "firebase/app";
@@ -183,6 +183,9 @@ function generateEditKey() {
   const bytes = new Uint8Array(18);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 24);
+}
+function mailtoUrl(subject, body) {
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 function whatsappUrl(text) {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -524,9 +527,6 @@ function App() {
   const [editKey, setEditKey] = useState(() => (saved.boardCode ? getStoredEditKey(saved.boardCode) : null));
   const [editLinkJustCopied, setEditLinkJustCopied] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [searchCloudCode, setSearchCloudCode] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
-  const [cloudError, setCloudError] = useState("");
 
   // Comentarios / Guestbook
   const [comments, setComments] = useState([]);
@@ -622,7 +622,7 @@ function App() {
         const docSnap = await getDoc(doc(db, "boards", code));
         if (cancelled) return;
         if (!docSnap.exists()) {
-          showToast('error', `No encontramos un tablero con el código ${code}.`);
+          showToast('error', `No encontramos ese tablero. Revisa que el link esté completo.`);
           navigate('/', { replace: true });
           return;
         }
@@ -639,7 +639,7 @@ function App() {
         setBoardCode(code);
         setEditKey(key);
         setSelectedBoardId('custom');
-        showToast('success', `Editando tu tablero ${code}.`);
+        showToast('success', `Editando tu tablero.`);
         navigate('/editor', { replace: true });
       } catch (error) {
         if (cancelled) return;
@@ -668,10 +668,10 @@ function App() {
           setBoardCode(boardData.code);
           setEditKey(getStoredEditKey(boardData.code));
           setSelectedBoardId('custom');
-          showToast('success', `Tablero ${code} cargado. Configura tu partida.`);
+          showToast('success', "Tablero cargado. Configura tu partida.");
           navigate('/setup', { replace: true });
         } else {
-          showToast('error', `No encontramos un tablero con el código ${code}.`);
+          showToast('error', `No encontramos ese tablero. Revisa que el link esté completo.`);
           navigate('/', { replace: true });
         }
       } catch (error) {
@@ -985,41 +985,12 @@ function App() {
       setCustomCategories(newCustomCategories);
       setSelectedBoardId('custom');
       setGameState('editorSaved');
-      if (savedAsCopy) showToast('success', `Guardamos tu versión como un tablero nuevo: ${code}.`);
+      if (savedAsCopy) showToast('success', `Guardamos tu versión como un tablero nuevo con su propio link.`);
     } catch (error) {
       console.error("Error guardando tablero en la nube:", error);
       showToast('error', "Hubo un error al guardar en la nube. Revisa tu conexión e intenta de nuevo.");
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  // --- FIREBASE: BUSCAR TABLERO ---
-  const handleSearchCloudBoard = async (e) => {
-    e.preventDefault();
-    if (!searchCloudCode.trim() || !user) return;
-
-    setIsSearching(true);
-    setCloudError("");
-    try {
-      const cleanCode = searchCloudCode.trim().toUpperCase();
-      const docRef = doc(db, "boards", cleanCode);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        const boardData = docSnap.data();
-        setCustomCategories(boardData.categories);
-        setBoardCode(boardData.code);
-        setEditKey(getStoredEditKey(boardData.code));
-        setSelectedBoardId('custom');
-        setSearchCloudCode("");
-      } else {
-        setCloudError("Código no encontrado. Verifica y vuelve a intentar.");
-      }
-    } catch (error) {
-      console.error("Error buscando tablero:", error);
-      setCloudError("Error de conexión al buscar el tablero.");
-    } finally {
-      setIsSearching(false);
     }
   };
 
@@ -1454,7 +1425,7 @@ function App() {
                   },
                   {
                     q: "¿Necesito registrarme o crear cuenta?",
-                    a: "No. Abres arquitrivia.com y ya. Puedes jugar Partida Rápida en 30 segundos sin registro. Si creas un tablero personalizado, te damos un código tipo ARQ-X7B2 que puedes usar para cargarlo en cualquier computadora más adelante."
+                    a: "No. Abres arquitrivia.com y ya. Puedes jugar Partida Rápida en 30 segundos sin registro. Si creas un tablero personalizado, te damos un link para abrirlo en cualquier computadora; te lo mandas a tu WhatsApp o a tu correo y listo."
                   },
                   {
                     q: "¿Para qué materias de arquitectura sirve?",
@@ -1474,7 +1445,7 @@ function App() {
                   },
                   {
                     q: "¿Puedo guardar mis tableros para reusarlos el siguiente semestre?",
-                    a: "Sí. Cuando guardas un tablero en la nube, te asignamos un código único que puedes anotar y reutilizar en cualquier momento. Solo lo introduces en la pantalla de inicio y se carga listo para jugar."
+                    a: "Sí. Cuando guardas tu tablero te damos su link. Mándatelo a tu WhatsApp o a tu correo: cada vez que lo abras, el tablero carga listo para jugar. También te damos un link privado para corregir tus preguntas cuando quieras."
                   },
                   {
                     q: "¿Quién hizo esto y por qué?",
@@ -1787,7 +1758,7 @@ function App() {
                     onChange={(e) => setSelectedBoardId(e.target.value)}
                     className="w-full bg-[#faf9f6] border-4 border-black px-4 py-4 font-black uppercase tracking-wide focus:outline-none focus:ring-4 focus:ring-[#ffe600] cursor-pointer appearance-none shadow-inner"
                   >
-                    <option value="custom">✨ {boardCode ? `Tablero Cloud: ${boardCode}` : 'Mi Tablero Personalizado'}</option>
+                    <option value="custom">✨ Mi Tablero Personalizado</option>
                     <optgroup label="Librería arquitrivia">
                       {PRELOADED_BOARDS.map(board => (
                         <option key={board.id} value={board.id}>{board.title}</option>
@@ -1817,36 +1788,7 @@ function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch mt-4">
-            {/* Card izquierda: Cargar desde la nube */}
-            <div className="bg-[#00d0ff] border-4 border-black p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col">
-              <div className="flex items-center gap-4 mb-4">
-                <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] -rotate-3">
-                  <Cloud size={28} className="text-[#00d0ff]" />
-                </div>
-                <h3 className="text-xl md:text-2xl font-black uppercase leading-tight">¿Ya tienes código?</h3>
-              </div>
-              <p className="text-black/80 font-bold text-sm mb-5">Si alguien te compartió un código de tablero, introdúcelo aquí para cargarlo y jugar al instante.</p>
-              <form onSubmit={handleSearchCloudBoard} className="flex flex-col sm:flex-row gap-2 mt-auto">
-                <input
-                  type="text"
-                  value={searchCloudCode}
-                  onChange={(e) => setSearchCloudCode(e.target.value.toUpperCase())}
-                  placeholder="EJ: ARQ-X7B2"
-                  className="flex-1 bg-white border-4 border-black px-4 py-3 font-black text-center tracking-widest uppercase focus:outline-none focus:ring-4 focus:ring-[#ffe600] shadow-inner"
-                />
-                <button
-                  type="submit"
-                  disabled={isSearching || !searchCloudCode.trim()}
-                  className="bg-black text-white px-5 py-3 border-4 border-black font-black uppercase text-sm hover:bg-[#ffe600] hover:text-black transition-all shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] disabled:bg-gray-500 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {isSearching ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
-                  Cargar
-                </button>
-              </form>
-              {cloudError && <p className="text-black bg-white border-2 border-black font-bold text-xs text-center mt-3 p-2">{cloudError}</p>}
-            </div>
-
+          <div className="grid grid-cols-1 gap-8 items-stretch mt-4">
             {/* Card derecha: Crear tablero */}
             <div className="bg-[#ffe600] border-4 border-black p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden">
               <div className="absolute -right-12 -bottom-12 opacity-10 group-hover:scale-110 transition-transform duration-500 pointer-events-none">
@@ -1961,7 +1903,7 @@ function App() {
                 <h2 className="text-lg md:text-xl font-black uppercase mb-2">Qué datos recolectamos</h2>
                 <ul className="list-disc list-inside space-y-2">
                   <li><strong>Identificador anónimo de sesión.</strong> Cuando entras a arquitrivia, Firebase te asigna un ID anónimo aleatorio. No tiene tu nombre, tu correo ni nada identificable. Solo sirve para que puedas guardar tableros y postear comentarios.</li>
-                  <li><strong>Tableros que creas.</strong> Si guardas un tablero en la nube, almacenamos su contenido (categorías, preguntas, respuestas) junto con el código que generamos para él.</li>
+                  <li><strong>Tableros que creas.</strong> Si guardas un tablero en la nube, almacenamos su contenido (categorías, preguntas, respuestas) junto con el identificador de su link.</li>
                   <li><strong>Comentarios y testimonios.</strong> Si dejas un comentario, guardamos el nombre que escribes, tu rol, institución (si la diste), texto y la imagen opcional que subiste.</li>
                   <li><strong>Estadísticas anónimas de uso.</strong> Contamos cuántas partidas se han jugado en total. No rastreamos quién las juega.</li>
                 </ul>
@@ -2123,30 +2065,24 @@ function App() {
                 <li>Puedes tener <strong>entre 1 y 6 categorías</strong> (columnas) en tu tablero. Añade o elimina usando los botones de abajo.</li>
                 <li>Las preguntas de <strong>100 puntos</strong> deben ser las más fáciles.</li>
                 <li>Las preguntas de <strong>500 puntos</strong> deben ser las más difíciles.</li>
-                <li>Al hacer clic en "Guardar en la Nube" se generará un código para que puedas abrir este tablero en cualquier computadora.</li>
+                <li>Al hacer clic en "Guardar en la Nube" te damos un link para abrir este tablero en cualquier computadora. Te lo puedes mandar a tu WhatsApp o a tu correo.</li>
               </ul>
             </div>
           </div>
 
           <div className="bg-white border-4 border-black p-6 mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
-            <div>
+            <div className="min-w-0">
               <h3 className="font-black text-xl mb-1 uppercase flex items-center gap-2">
-                Código Cloud
+                Link de tu tablero
                 {!boardCode && <span className="bg-[#ff3366] text-white border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">No guardado</span>}
                 {boardCode && <span className="bg-[#00ff66] text-black border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">Activo</span>}
               </h3>
-              <p className="text-gray-600 font-medium text-sm">
+              <p className="text-gray-600 font-medium text-sm break-all">
                 {boardCode
-                  ? "Anota este código. Podrás usarlo en la pantalla de inicio para cargar este tablero."
-                  : "Guarda el tablero para generar un código único."}
+                  ? `${window.location.origin}/b/${boardCode}`
+                  : "Guarda el tablero para generar su link."}
               </p>
             </div>
-            <input
-              type="text"
-              value={boardCode || "----"}
-              disabled
-              className={`bg-gray-100 border-4 border-black text-black px-4 py-3 font-mono text-xl font-black text-center tracking-widest w-full md:w-48 uppercase cursor-not-allowed ${!boardCode ? 'opacity-50' : ''}`}
-            />
           </div>
 
           <div className="flex flex-wrap gap-2 mb-6 items-center">
@@ -2250,7 +2186,7 @@ function App() {
               </p>
               {boardCode && (
                 <p className="text-gray-700 font-bold mb-6 text-xs bg-[#faf9f6] border-2 border-black p-3">
-                  No te preocupes: tu tablero anterior <span className="font-mono uppercase">{boardCode}</span> sigue guardado en la nube. Puedes recuperarlo con su código desde la pantalla de inicio.
+                  No te preocupes: tu tablero anterior <span className="font-mono uppercase">{boardCode}</span> sigue guardado en la nube. Lo abres con el link que te mandaste.
                 </p>
               )}
               <div className="flex gap-3">
@@ -2326,7 +2262,12 @@ function App() {
                   </button>
                 </div>
               </div>
-              <div className="mt-3 text-xs font-bold uppercase tracking-widest text-gray-500">Código de respaldo: <span className="font-mono text-black ml-1">{boardCode}</span></div>
+              <a
+                href={mailtoUrl('Mi tablero de arquitrivia', `Este es el link de mi tablero para jugar en clase:\n${shareUrl}${editKey ? `\n\nLink PRIVADO para editarlo (no compartir):\n${editUrl}` : ''}`)}
+                className="mt-3 inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-black underline hover:text-[#ff3366]"
+              >
+                <Mail size={14} /> O mándatelo a tu correo
+              </a>
             </div>
 
             {editKey && (
