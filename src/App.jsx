@@ -757,15 +757,7 @@ function App() {
       querySnapshot.forEach((docSnap) => {
         fetchedComments.push({ id: docSnap.id, ...docSnap.data() });
       });
-      if (fetchedComments.length === 0) {
-        setComments([
-          { id: 1, name: "Profe Roberto", role: "Profesor", school: "UNAM", text: "¡Por fin mis alumnos dejan de ver el celular! Excelente herramienta para el repaso antes del parcial.", date: "27 Abr 2026", rating: 5, color: "#ffe600", image: null },
-          { id: 2, name: "Ana P.", role: "Estudiante", school: "ITESM", text: "Hicimos un torneo de urbanismo y casi nos agarramos a golpes (de forma amistosa jajaja). Me encantó.", date: "22 Abr 2026", rating: 5, color: "#00d0ff", image: null },
-          { id: 3, name: "Arq. González", role: "Arquitecto", school: "UANL", text: "El editor de tableros es facilísimo de usar. Ya pasé todo mi temario de estructuras aquí.", date: "28 Abr 2026", rating: 4, color: "#00ff66", image: null }
-        ]);
-      } else {
-        setComments(fetchedComments);
-      }
+      setComments(fetchedComments);
     }, (error) => console.error("Error fetching comments:", error));
 
     const statsDoc = doc(db, "stats", "global");
@@ -1413,11 +1405,11 @@ function App() {
                   Comunidad arquitrivia
                 </h2>
                 <p className="text-xl font-bold text-black bg-white inline-block px-4 py-2 border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transform -rotate-1">
-                  Ya está corriendo en universidades de México. Esto dicen quienes lo han usado.
+                  {comments.length > 0 ? 'Esto dicen quienes ya lo jugaron en clase.' : '¿Ya lo jugaste en clase? Sé el primero en contarnos cómo te fue.'}
                 </p>
               </div>
 
-              <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
+              {comments.length > 0 && <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
                 {comments.map((comment, i) => (
                   <div
                     key={comment.id}
@@ -1447,7 +1439,7 @@ function App() {
                     </div>
                   </div>
                 ))}
-              </div>
+              </div>}
 
               <div className="mt-16 text-center">
                 <button
