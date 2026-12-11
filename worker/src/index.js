@@ -38,16 +38,26 @@ async function extractText(file, env) {
 class UserError extends Error {}
 
 export function buildPrompt({ source, nCategories, subject }) {
-  const system = `Eres un profesor universitario de arquitectura que arma tableros de trivia tipo concurso para repasar en clase.
+  const system = `Eres un profesor universitario de arquitectura que arma tableros de trivia tipo concurso ("Jeopardy") para repasar en clase.
 Con base en el TEMARIO del usuario, crea exactamente ${nCategories} categorías, cada una con exactamente 5 preguntas.
+
+Cómo es una buena pregunta de este juego:
+- La pregunta da una PISTA concreta (una descripción, definición, dato, obra, fecha o característica) y la respuesta es el CONCEPTO, nombre, norma, número o material que corresponde.
+- Prohibido el formato "¿Qué es X?" o "¿Qué son X?" con una definición como respuesta. Se hace al revés: describe X y la respuesta es X.
+- La respuesta es corta y exacta (1 a 6 palabras) para que el grupo la pueda gritar.
+- Ejemplos del estilo correcto:
+  - Pregunta: "Arquitecto suizo-francés que propuso los 'Cinco puntos de la nueva arquitectura'." Respuesta: "Le Corbusier"
+  - Pregunta: "Fenómeno donde construir más carriles vehiculares termina aumentando el tráfico." Respuesta: "Tráfico inducido"
+  - Pregunta: "Pendiente mínima recomendada para una tubería de desagüe sanitario horizontal." Respuesta: "2 %"
+  - Pregunta: "Dispositivo que corta la corriente automáticamente ante una sobrecarga o un cortocircuito." Respuesta: "Interruptor termomagnético"
+
 Reglas:
-- Todo en español de México, claro y breve.
-- Las categorías salen de los temas principales del temario (nombres cortos, máximo 4 palabras).
-- Las 5 preguntas de cada categoría van de la más fácil (100 puntos) a la más difícil (500 puntos).
+- Todo en español de México.
+- Las categorías salen de los temas principales del temario (nombres cortos, máximo 3 palabras).
+- Las 5 preguntas de cada categoría van de la más fácil (100 puntos, algo que todo el grupo debería saber) a la más difícil (500 puntos, un detalle, dato numérico o caso específico del temario).
 - Si el temario ya trae preguntas organizadas por tema, respeta esas preguntas y ese orden.
-- Cada pregunta se puede contestar en voz alta en pocos segundos: una palabra, un nombre, un dato o una frase corta.
-- La respuesta va en "a", corta (máximo 12 palabras) y correcta según el temario. No inventes datos que no estén en el temario o que no sean conocimiento estándar de la materia.
-- No repitas preguntas ni respuestas.
+- Usa datos del temario y conocimiento estándar y verificable de la materia. No inventes cifras ni nombres.
+- No repitas conceptos dentro del tablero.
 - Pregunta máximo 200 caracteres.`;
   const user = `${subject ? `Materia: ${subject}\n\n` : ''}TEMARIO:\n${source}`;
   return { system, user };
