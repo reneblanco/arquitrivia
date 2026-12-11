@@ -15,7 +15,6 @@ const MODELS = {
   'gpt-oss-120b': '@cf/openai/gpt-oss-120b',
   'gpt-oss-20b': '@cf/openai/gpt-oss-20b',
   'llama-3.3-70b': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  'qwen3-30b': '@cf/qwen/qwen3-30b-a3b-fp8',
 };
 const JSON_MODE_MODELS = new Set(['@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
 
