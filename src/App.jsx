@@ -312,6 +312,19 @@ function loadSaved() {
 const COMMENT_COLORS = ["#ffe600", "#00d0ff", "#00ff66", "#ff3366", "#ff8c00"];
 const pickCommentColor = () => COMMENT_COLORS[Math.floor(Math.random() * COMMENT_COLORS.length)];
 
+
+// --- EDITOR: tablero en blanco y tablero de arranque ---
+const blankCategory = (n, stamp) => ({
+  name: `Tema ${n}`,
+  questions: [100, 200, 300, 400, 500].map((points, i) => ({ id: `${stamp}-${n}-${i}`, points, q: '', a: '', answered: false })),
+});
+const blankBoard = (n) => { const stamp = Date.now(); return Array.from({ length: n }, (_, i) => blankCategory(i + 1, stamp)); };
+const boardSignature = (cats) => cats.map((c) => c.name + c.questions.map((q) => q.q).join('|')).join('||');
+const SAMPLE_SIGNATURE = boardSignature(PRELOADED_BOARDS[0].categories);
+// Si el maestro nunca ha hecho su tablero (sigue el de ejemplo), el editor arranca en blanco.
+const startingBoard = (cats) => (boardSignature(cats) === SAMPLE_SIGNATURE ? blankBoard(4) : JSON.parse(JSON.stringify(cats)));
+const isBlankBoard = (cats) => cats.every((c) => c.questions.every((q) => !q.q.trim() && !q.a.trim()));
+
 function App() {
   // gameState ahora deriva de la URL (vía React Router). setGameState wrappea navigate
   // para no tener que cambiar todo el código que ya usa esta API.
@@ -581,7 +594,7 @@ function App() {
   useEffect(() => {
     if (gameState === 'editor' && editingCategories.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza el editor al entrar directo por URL
-      setEditingCategories(JSON.parse(JSON.stringify(customCategories)));
+      setEditingCategories(startingBoard(customCategories));
       setActiveEditCatIndex(0);
     }
   }, [gameState]);
@@ -727,7 +740,7 @@ function App() {
 
   // --- FIREBASE: GUARDAR TABLERO ---
   const handleEnterEditor = () => {
-    setEditingCategories(JSON.parse(JSON.stringify(customCategories)));
+    setEditingCategories(startingBoard(customCategories));
     setActiveEditCatIndex(0);
     setGameState('editor');
   };
@@ -863,19 +876,17 @@ function App() {
     }
   };
 
+  const handleLoadSampleBoard = () => {
+    setEditingCategories(JSON.parse(JSON.stringify(PRELOADED_BOARDS[0].categories)));
+    setActiveEditCatIndex(0);
+    setBoardCode('');
+    setEditKey(null);
+    track('editor_sample_loaded');
+    showToast('success', 'Cargamos un tablero de ejemplo. Cámbiale el nombre y las preguntas a tu gusto.');
+  };
+
   const handleConfirmFreshBoard = () => {
-    const blankTimestamp = Date.now();
-    const blankCategory = {
-      name: "Categoría 1",
-      questions: [
-        { id: blankTimestamp + "1", points: 100, q: "", a: "", answered: false },
-        { id: blankTimestamp + "2", points: 200, q: "", a: "", answered: false },
-        { id: blankTimestamp + "3", points: 300, q: "", a: "", answered: false },
-        { id: blankTimestamp + "4", points: 400, q: "", a: "", answered: false },
-        { id: blankTimestamp + "5", points: 500, q: "", a: "", answered: false },
-      ]
-    };
-    setEditingCategories([blankCategory]);
+    setEditingCategories(blankBoard(4));
     setActiveEditCatIndex(0);
     setBoardCode("");
     setEditKey(null);
@@ -905,7 +916,7 @@ function App() {
   const handleAddCategory = () => {
     if (editingCategories.length >= 6) return;
     const newCat = {
-      name: `Categoría ${editingCategories.length + 1}`,
+      name: `Tema ${editingCategories.length + 1}`,
       questions: [
         { id: Date.now() + "1", points: 100, q: "", a: "", answered: false },
         { id: Date.now() + "2", points: 200, q: "", a: "", answered: false },
@@ -1960,25 +1971,26 @@ function App() {
           </div>
         </header>
 
-        <main className="relative z-10 flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto pb-20">
+        <main className="relative z-10 flex-1 p-4 md:p-6 lg:p-8 w-full max-w-[1500px] mx-auto pb-20 grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
+          <aside className="space-y-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 lg:pb-2">
           {AI_URL && (
-            <section className="bg-[#ffe600] border-4 border-black p-6 md:p-8 mb-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
-              <div className="flex items-start gap-4 mb-5">
-                <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={28} /></div>
+            <section className="bg-[#ffe600] border-4 border-black p-5 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+              <div className="flex items-start gap-3 mb-4">
+                <div className="bg-white border-4 border-black p-2 shrink-0 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={22} /></div>
                 <div>
-                  <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Sube tu cuestionario</h2>
-                  <p className="font-bold text-sm md:text-base">Sube tu cuestionario en PDF o Word y te lo convertimos en tablero. Para que salga bien, tiene que venir así:</p>
+                  <h2 className="font-black text-xl uppercase tracking-tighter leading-none mb-1">Sube tu cuestionario</h2>
+                  <p className="font-bold text-sm">Sube tu cuestionario en PDF o Word y te lo convertimos en tablero. Para que salga bien, tiene que venir así:</p>
                 </div>
               </div>
-              <div className="bg-white border-4 border-black p-4 md:p-5 mb-5 grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-5">
-                <ol className="space-y-2 font-bold text-sm md:text-base list-decimal pl-5">
+              <div className="bg-white border-4 border-black p-4 mb-4 grid grid-cols-1 gap-4">
+                <ol className="space-y-1.5 font-bold text-sm list-decimal pl-5">
                   <li><span className="font-black">De 3 a 6 temas.</span> Cada tema es una columna del tablero.</li>
                   <li><span className="font-black">5 preguntas por tema</span>, de la más fácil (100) a la más difícil (500). Con {aiCategories} temas son {aiCategories * 5} preguntas.</li>
                   <li><span className="font-black">Cada pregunta con su respuesta</span>, corta: de 1 a 6 palabras.</li>
                   <li><span className="font-black">Archivo de texto</span> en Word o PDF, de máximo 8 MB. Una foto o un escaneo no se puede leer.</li>
                 </ol>
                 <div className="flex flex-col gap-3">
-                  <pre className="bg-[#faf9f6] border-2 border-black p-3 text-xs md:text-sm font-mono whitespace-pre-wrap leading-snug">{'Tema 1: Instalaciones hidráulicas\n1. Tanque que almacena agua en la azotea.\n   Respuesta: Tinaco\n2. Depósito subterráneo de agua.\n   Respuesta: Cisterna\n…'}</pre>
+                  <pre className="bg-[#faf9f6] border-2 border-black p-3 text-xs font-mono whitespace-pre-wrap leading-snug">{'Tema 1: Instalaciones hidráulicas\n1. Tanque que almacena agua en la azotea.\n   Respuesta: Tinaco\n2. Depósito subterráneo de agua.\n   Respuesta: Cisterna\n…'}</pre>
                   <a
                     href="/plantilla-cuestionario-arquitrivia.docx"
                     download
@@ -1989,8 +2001,8 @@ function App() {
                   </a>
                 </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
-                <label className="relative bg-white border-4 border-black p-4 cursor-pointer hover:bg-[#faf9f6] flex items-center gap-3 min-w-0">
+              <div className="grid grid-cols-1 gap-3">
+                <label className="relative bg-white border-4 border-black p-3 cursor-pointer hover:bg-[#faf9f6] flex items-center gap-3 min-w-0">
                   <FileUp size={24} className="shrink-0" />
                   <span className="font-black uppercase text-sm truncate">{aiFile ? aiFile.name : 'Elegir PDF o Word'}</span>
                   <input
@@ -2024,19 +2036,52 @@ function App() {
                 <button
                   onClick={handleGenerateFromFile}
                   disabled={!aiFile || aiLoading}
-                  className="bg-black text-white border-4 border-black px-6 py-4 font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-black text-white border-4 border-black px-5 py-3 font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {aiLoading ? <><Loader2 size={18} className="animate-spin" /> Armando…</> : <>Generar tablero</>}
                 </button>
               </div>
               {aiLoading && <p className="mt-4 font-bold">Leyendo tu documento y acomodando las preguntas. Tarda entre 10 y 40 segundos.</p>}
               {aiError && <p className="mt-4 bg-white border-4 border-black px-4 py-3 font-bold text-[#ff3366]">{aiError}</p>}
-              <p className="mt-4 text-xs font-bold uppercase tracking-widest">Ojo: reemplaza las preguntas que tengas en el editor. Hacemos lo mejor posible con tu documento, pero tú revisas antes de jugar.</p>
+              <p className="mt-3 text-[11px] font-bold uppercase tracking-wider">Ojo: reemplaza las preguntas que tengas en el editor. Hacemos lo mejor posible con tu documento, pero tú revisas antes de jugar.</p>
             </section>
           )}
 
+          <div className="bg-white border-4 border-black p-5 flex gap-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] items-start">
+            <div className="bg-[#00d0ff] border-4 border-black p-2 shrink-0">
+              <Info size={20} />
+            </div>
+            <div>
+              <h3 className="font-black text-base uppercase mb-2">Instrucciones del Editor</h3>
+              <ul className="text-gray-700 font-medium space-y-1 text-sm list-disc list-inside">
+                <li>Puedes tener <strong>entre 1 y 6 temas</strong> (columnas) en tu tablero.</li>
+                <li>Las preguntas de <strong>100 puntos</strong> deben ser las más fáciles.</li>
+                <li>Las preguntas de <strong>500 puntos</strong> deben ser las más difíciles.</li>
+                <li>Al hacer clic en "Guardar en la Nube" te damos un link para abrir este tablero en cualquier computadora. Te lo puedes mandar a tu WhatsApp o a tu correo.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="bg-white border-4 border-black p-5 flex flex-col gap-2 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+            <div className="min-w-0">
+              <h3 className="font-black text-base mb-1 uppercase flex items-center gap-2">
+                Link de tu tablero
+                {!boardCode && <span className="bg-[#ff3366] text-white border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">No guardado</span>}
+                {boardCode && <span className="bg-[#00ff66] text-black border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">Activo</span>}
+              </h3>
+              <p className="text-gray-600 font-medium text-sm break-all">
+                {boardCode
+                  ? `${window.location.origin}/b/${boardCode}`
+                  : "Guarda el tablero para generar su link."}
+              </p>
+            </div>
+          </div>
+
+          </aside>
+
+          <div className="min-w-0">
           {aiReview && (
-            <section role="status" className="bg-white border-4 border-[#ff3366] p-5 md:p-6 mb-8 shadow-[8px_8px_0px_0px_rgba(255,51,102,1)] flex gap-4 items-start">
+            <section role="status" className="bg-white border-4 border-[#ff3366] p-5 mb-6 shadow-[6px_6px_0px_0px_rgba(255,51,102,1)] flex gap-4 items-start">
               <div className="bg-[#ff3366] text-white border-4 border-black p-2 shrink-0"><AlertTriangle size={24} /></div>
               <div className="flex-1">
                 <h3 className="font-black text-lg md:text-xl uppercase tracking-tighter leading-none mb-2">Revisa el tablero antes de jugar</h3>
@@ -2056,35 +2101,12 @@ function App() {
             </section>
           )}
 
-          <div className="bg-[#faf9f6] border-4 border-black p-6 mb-8 flex flex-col md:flex-row gap-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] items-center">
-            <div className="bg-[#00d0ff] border-4 border-black p-4 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-              <Info size={32} />
+          {isBlankBoard(editingCategories) && (
+            <div className="bg-white border-4 border-dashed border-black p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="font-bold text-sm">¿No tienes tu cuestionario a la mano? Llena los espacios aquí abajo o empieza con un tablero de ejemplo y cámbiale lo que quieras.</p>
+              <button onClick={handleLoadSampleBoard} className="shrink-0 bg-white border-2 border-black px-4 py-2 font-black uppercase text-xs tracking-widest hover:bg-black hover:text-white">Usar tablero de ejemplo</button>
             </div>
-            <div>
-              <h3 className="font-black text-xl uppercase mb-2">Instrucciones del Editor</h3>
-              <ul className="text-gray-700 font-medium space-y-1 text-sm list-disc list-inside">
-                <li>Puedes tener <strong>entre 1 y 6 categorías</strong> (columnas) en tu tablero. Añade o elimina usando los botones de abajo.</li>
-                <li>Las preguntas de <strong>100 puntos</strong> deben ser las más fáciles.</li>
-                <li>Las preguntas de <strong>500 puntos</strong> deben ser las más difíciles.</li>
-                <li>Al hacer clic en "Guardar en la Nube" te damos un link para abrir este tablero en cualquier computadora. Te lo puedes mandar a tu WhatsApp o a tu correo.</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="bg-white border-4 border-black p-6 mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
-            <div className="min-w-0">
-              <h3 className="font-black text-xl mb-1 uppercase flex items-center gap-2">
-                Link de tu tablero
-                {!boardCode && <span className="bg-[#ff3366] text-white border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">No guardado</span>}
-                {boardCode && <span className="bg-[#00ff66] text-black border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">Activo</span>}
-              </h3>
-              <p className="text-gray-600 font-medium text-sm break-all">
-                {boardCode
-                  ? `${window.location.origin}/b/${boardCode}`
-                  : "Guarda el tablero para generar su link."}
-              </p>
-            </div>
-          </div>
+          )}
 
           <div className="flex flex-wrap gap-2 mb-6 items-center">
             {editingCategories.map((cat, idx) => (
@@ -2105,18 +2127,18 @@ function App() {
               <button
                 onClick={handleAddCategory}
                 className="ml-2 px-4 py-3 bg-[#00ff66] border-4 border-black font-black uppercase tracking-widest text-sm flex items-center gap-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
-                title="Añadir nueva categoría"
+                title="Añadir otro tema"
               >
-                <Plus size={18} strokeWidth={3} /> Añadir Columna
+                <Plus size={18} strokeWidth={3} /> Añadir tema
               </button>
             )}
           </div>
 
           {editingCategories[activeEditCatIndex] && (
-            <div className="bg-white border-4 border-black p-4 md:p-8 shadow-[16px_16px_0px_0px_rgba(0,0,0,1)] relative">
-              <div className="mb-8 border-b-4 border-black pb-8 flex flex-col md:flex-row gap-4 justify-between md:items-end">
+            <div className="bg-white border-4 border-black p-4 md:p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
+              <div className="mb-6 border-b-4 border-black pb-6 flex flex-col md:flex-row gap-4 justify-between md:items-end">
                 <div className="flex-1">
-                  <label className="block font-black uppercase tracking-widest text-sm mb-3 text-gray-500">Título de esta Categoría</label>
+                  <label className="block font-black uppercase tracking-widest text-sm mb-3 text-gray-500">Nombre del tema</label>
                   <input
                     type="text"
                     value={editingCategories[activeEditCatIndex].name}
@@ -2131,14 +2153,14 @@ function App() {
                     onClick={handleRemoveCategory}
                     className="bg-white text-[#ff3366] border-4 border-[#ff3366] hover:bg-[#ff3366] hover:text-white px-6 py-4 font-bold uppercase tracking-widest text-sm flex items-center gap-2 transition-colors shadow-[6px_6px_0px_0px_rgba(255,51,102,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px]"
                   >
-                    <Trash2 size={20} strokeWidth={3} /> Eliminar Categoría
+                    <Trash2 size={20} strokeWidth={3} /> Eliminar tema
                   </button>
                 )}
               </div>
 
-              <div className="space-y-8">
+              <div className="space-y-4">
                 {editingCategories[activeEditCatIndex].questions.map((q, qIndex) => (
-                  <div key={q.id} className={`border-4 p-4 md:p-6 flex flex-col md:flex-row gap-6 group hover:shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] transition-shadow ${q.check ? 'bg-[#ff3366]/10 border-[#ff3366]' : 'bg-[#faf9f6] border-black'}`}>
+                  <div key={q.id} className={`border-4 p-3 md:p-4 flex flex-col md:flex-row gap-4 group hover:shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] transition-shadow ${q.check ? 'bg-[#ff3366]/10 border-[#ff3366]' : 'bg-[#faf9f6] border-black'}`}>
                     <div className="shrink-0 flex md:flex-col items-center justify-center md:justify-start gap-2">
                       <div className="bg-black text-[#ffe600] font-black text-2xl px-6 py-3 border-4 border-black shadow-[6px_6px_0px_0px_rgba(255,230,0,1)]">
                         {q.points}
@@ -2183,6 +2205,7 @@ function App() {
               </div>
             </div>
           )}
+          </div>
         </main>
         <Footer />
 
