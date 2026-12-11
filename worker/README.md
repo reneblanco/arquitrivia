@@ -3,7 +3,7 @@
 Convierte un temario (PDF, Word, TXT o MD) en un tablero de arquitrivia con Workers AI.
 
 - `toMarkdown` lee el PDF o Word (gratis).
-- `@cf/meta/llama-3.3-70b-instruct-fp8-fast` en JSON mode arma las categorías y preguntas. Cada tablero gasta unas 600 neuronas, así que el plan gratis (10,000 al día) alcanza para unos 15 tableros diarios. Para gastar menos, cambia `MODEL` en `wrangler.toml` (por ejemplo `@cf/meta/llama-3.1-8b-instruct`, más barato pero con preguntas más flojas).
+- `@cf/openai/gpt-oss-120b` arma las categorías y preguntas (unas 300 neuronas por tablero, ~30 tableros diarios gratis). Se puede cambiar con `MODEL` en `wrangler.toml` o probar otro por petición con el campo `model` (`gpt-oss-120b`, `gpt-oss-20b`, `llama-3.3-70b`, `qwen3-30b`).
 - Solo acepta llamadas desde arquitrivia.com, los deploy previews de Netlify y localhost (`ALLOWED_ORIGINS`).
 
 ## Deploy

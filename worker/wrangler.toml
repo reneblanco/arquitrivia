@@ -10,4 +10,4 @@ binding = "AI"
 [vars]
 # Orígenes que pueden llamar al Worker (separados por coma). Los deploy previews de Netlify se aceptan aparte.
 ALLOWED_ORIGINS = "https://arquitrivia.com,https://www.arquitrivia.com,http://localhost:5173,http://localhost:4173"
-MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+MODEL = "@cf/openai/gpt-oss-120b"
