@@ -38,3 +38,10 @@ const b = normalizeBoard({ categories: [{ name: 'A', questions: [
   'Traza reticular de Teotihuacan; Le Corbusier; desagües sanitarios con pendiente.');
 console.log('pick', b.categories[0].questions.map((q) => `${q.points}:${q.a}${q.check ? '?' : ''}`).join(' '));
 console.log('dedupe', normalizeBoard({ categories: [{ name: 'A', questions: [{ q: 'p', a: 'DOT' }, { q: 'p', a: 'dot' }, { q: 'p', a: 'jan gehl' }, { q: 'p', a: 'Densidad' }] }] }, 4).categories[0].questions.map((q) => q.a).join(','));
+// Reintento: el primer intento regresa vacío, el segundo bien.
+let calls = 0;
+const env2 = { ...env, AI: { ...env.AI, run: async () => (++calls === 1 ? { response: '{"categories":[]}' } : { response: { categories: [{ name: 'A', questions: [{ q: 'Traza de calles', a: 'Reticular' }, { q: 'Otra pista', a: 'Radial' }, { q: 'Más', a: 'Plato roto' }] }] } }) } };
+const fd2 = new FormData(); fd2.append('text', 'Trazas: reticular, radial y plato roto. '.repeat(5)); fd2.append('categories', '3');
+res = await worker.fetch(new Request('https://x/generate', { method: 'POST', body: fd2, headers: { Origin: 'https://arquitrivia.com' } }), env2);
+const b2 = await res.json();
+console.log('retry', res.status, calls, b2.missing, b2.categories[0].questions.map((q) => q.points + (q.q ? 'ok' : 'vacía')).join(','));
