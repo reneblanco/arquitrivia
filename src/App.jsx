@@ -1283,39 +1283,39 @@ function App() {
         </header>
 
         <main className="relative z-10 flex-1">
-          <section className="max-w-7xl mx-auto px-6 py-20 md:py-28 flex flex-col items-center text-center">
+          <section className="max-w-7xl mx-auto px-6 pt-8 pb-12 md:pt-8 flex flex-col items-center text-center">
 
-            <h1 className="text-5xl md:text-7xl lg:text-8xl font-black tracking-tighter leading-[0.9] mb-10 uppercase max-w-5xl">
+            <h1 className="text-5xl md:text-[min(4.5rem,11vh)] lg:text-[min(6rem,11vh)] font-black tracking-tighter leading-[0.9] mb-6 uppercase max-w-5xl">
               Haz inolvidable tu clase de <br className="hidden md:block" />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-black to-gray-500 inline-block transition-opacity duration-300" style={{ WebkitTextStroke: '2px black' }}>
                 {SUBJECTS[subjectIndex]}
               </span>
             </h1>
 
-            <div className="bg-[#ff3366] border-4 border-black p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] max-w-3xl mb-14 -rotate-1 transform transition-transform hover:rotate-0 duration-300">
-              <p className="text-lg md:text-2xl font-bold text-white leading-relaxed">
+            <div className="bg-[#ff3366] border-4 border-black px-6 py-4 md:px-8 md:py-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] max-w-4xl mb-8 -rotate-1 transform transition-transform hover:rotate-0 duration-300">
+              <p className="text-base md:text-lg font-bold text-white leading-snug">
                 El grupo entero discutiendo, levantando la mano, contando puntos como si fuera la final de algo. arquitrivia es el formato que convierte el repaso del temario en eso, en una hora de clase. Tú pones el temario; lo demás ya está armado.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-5xl mb-12 text-left">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-5xl mb-8 text-left">
               <button
                 onClick={() => setGameState('chooseBoard')}
-                className="bg-[#ffe600] text-black border-4 border-black p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all flex flex-col gap-4 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
+                className="bg-[#ffe600] text-black border-4 border-black p-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all flex flex-col gap-2 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
               >
                 <span className="text-xs md:text-sm font-black uppercase tracking-widest">Con tableros de muestra</span>
-                <span className="text-4xl md:text-5xl font-black uppercase tracking-tighter leading-none">Jugar una partida rápida</span>
-                <span className="text-base md:text-xl font-bold leading-snug">Elige uno de nuestros 5 tableros de muestra: historia, estructuras, diseño, urbanismo o sustentabilidad. Listo para jugar en 2 minutos.</span>
-                <span className="mt-auto bg-black text-white px-5 py-4 font-black uppercase tracking-wide text-lg md:text-xl flex items-center justify-center gap-3">Elegir tablero <Play size={22} strokeWidth={3} fill="currentColor" /></span>
+                <span className="text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none">Jugar una partida rápida</span>
+                <span className="text-base md:text-lg font-bold leading-snug">5 tableros listos por tema. A jugar en 2 minutos.</span>
+                <span className="mt-auto mt-2 bg-black text-white px-5 py-3 font-black uppercase tracking-wide text-lg flex items-center justify-center gap-3">Elegir tablero <Play size={22} strokeWidth={3} fill="currentColor" /></span>
               </button>
               <button
                 onClick={() => { track('editor_opened', { from: 'landing' }); handleEnterEditor(); }}
-                className="bg-[#00d0ff] text-black border-4 border-black p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all flex flex-col gap-4 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
+                className="bg-[#00d0ff] text-black border-4 border-black p-5 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all flex flex-col gap-2 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
               >
                 <span className="text-xs md:text-sm font-black uppercase tracking-widest">Tu materia</span>
-                <span className="text-4xl md:text-5xl font-black uppercase tracking-tighter leading-none">Crear mi tablero</span>
-                <span className="text-base md:text-xl font-bold leading-snug">Escribe las preguntas de tu temario. Al terminar te mandas el link a tu WhatsApp o a tu correo. La próxima clase solo le das clic y ya.</span>
-                <span className="mt-auto bg-black text-white px-5 py-4 font-black uppercase tracking-wide text-lg md:text-xl flex items-center justify-center gap-3">Empezar <Settings size={22} strokeWidth={3} /></span>
+                <span className="text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none">Crear mi tablero</span>
+                <span className="text-base md:text-lg font-bold leading-snug">Con tu temario. Te llega el link por WhatsApp.</span>
+                <span className="mt-auto mt-2 bg-black text-white px-5 py-3 font-black uppercase tracking-wide text-lg flex items-center justify-center gap-3">Empezar <Settings size={22} strokeWidth={3} /></span>
               </button>
             </div>
 
