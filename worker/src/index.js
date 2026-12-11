@@ -10,6 +10,30 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCE_CHARS = 24000; // ~6-8k tokens: alcanza para un temario y cuida la cuota gratis
 const POINTS = [100, 200, 300, 400, 500];
 const FILE_TYPES = ['.pdf', '.docx', '.txt', '.md'];
+// Modelos permitidos (el campo opcional "model" del form sirve para comparar calidad).
+const MODELS = {
+  'gpt-oss-120b': '@cf/openai/gpt-oss-120b',
+  'gpt-oss-20b': '@cf/openai/gpt-oss-20b',
+  'llama-3.3-70b': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+};
+const JSON_MODE_MODELS = new Set(['@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+
+// Saca el texto de cualquiera de los formatos de respuesta de Workers AI.
+export function responseText(result) {
+  if (!result) return '';
+  if (typeof result === 'string') return result;
+  if (typeof result.response === 'string') return result.response;
+  if (result.response && typeof result.response === 'object') return result.response;
+  if (typeof result.output_text === 'string') return result.output_text;
+  if (Array.isArray(result.output)) {
+    const parts = result.output.flatMap((o) => (Array.isArray(o?.content) ? o.content : []));
+    const texts = parts.filter((c) => c?.type === 'output_text').map((c) => c.text);
+    if (texts.length) return texts.join('\n');
+  }
+  const choice = result.choices?.[0]?.message?.content;
+  if (typeof choice === 'string') return choice;
+  return result;
+}
 
 function corsHeaders(origin, env) {
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -88,6 +112,10 @@ export function boardSchema(nCategories) {
   };
 }
 
+const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+// La respuesta no puede venir escrita en la pregunta ("Fenómeno de golpe de ariete → Golpe de ariete").
+const leaks = ({ q, a }) => { const na = norm(a); return na.length > 3 && norm(q).includes(na); };
+
 const clean = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Normaliza lo que regrese el modelo al formato del editor (puntos por orden).
@@ -103,7 +131,7 @@ export function normalizeBoard(raw, nCategories) {
       name: clean(c?.name, 40),
       questions: (Array.isArray(c?.questions) ? c.questions : [])
         .map((q) => ({ q: clean(q?.q, 220), a: clean(q?.a, 120) }))
-        .filter((q) => q.q && q.a)
+        .filter((q) => q.q && q.a && !leaks(q))
         .slice(0, 5)
         .map((q, i) => ({ points: POINTS[i], ...q })),
     }))
@@ -125,14 +153,26 @@ async function handleGenerate(request, env, cors) {
   if (source.length > MAX_SOURCE_CHARS) source = source.slice(0, MAX_SOURCE_CHARS);
 
   const { system, user } = buildPrompt({ source, nCategories, subject });
-  const result = await env.AI.run(env.MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
-    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-    response_format: { type: 'json_schema', json_schema: boardSchema(nCategories) },
-    max_tokens: 3000,
-    temperature: 0.4,
-  });
-  const board = normalizeBoard(result?.response ?? result, nCategories);
-  return json({ ...board, truncated: source.length >= MAX_SOURCE_CHARS }, 200, cors);
+  const model = MODELS[form.get('model')] || env.MODEL || MODELS['gpt-oss-120b'];
+  let result;
+  if (JSON_MODE_MODELS.has(model)) {
+    result = await env.AI.run(model, {
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+      response_format: { type: 'json_schema', json_schema: boardSchema(nCategories) },
+      max_tokens: 3000,
+      temperature: 0.4,
+    });
+  } else {
+    const format = `\n\nResponde SOLO con JSON válido, sin texto extra, con esta forma exacta:\n{"categories":[{"name":"...","questions":[{"q":"...","a":"..."}]}]}\n(${nCategories} categorías, 5 preguntas cada una, en orden de 100 a 500).`;
+    result = await env.AI.run(model, {
+      instructions: system + format,
+      input: user,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 6000,
+    });
+  }
+  const board = normalizeBoard(responseText(result), nCategories);
+  return json({ ...board, model, truncated: source.length >= MAX_SOURCE_CHARS }, 200, cors);
 }
 
 export default {
