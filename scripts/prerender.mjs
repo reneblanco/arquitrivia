@@ -99,7 +99,8 @@ function render({ path, title, description, body, ld = [] }) {
     .replace(/(<meta name="twitter:description" content=")[^"]*"/, `$1${esc(description)}"`)
     .replace('<!--PRERENDER_HEAD-->', ld.map(jsonLd).join('\n'))
     .replace('<div id="root"></div>', `<div id="root">${body}</div>`);
-  const file = path === '/' ? join(dist, 'index.html') : join(dist, path.slice(1), 'index.html');
+  // /tema/urbanismo → tema/urbanismo.html: Netlify lo sirve sin redirigir a la versión con diagonal final.
+  const file = path === '/' ? join(dist, 'index.html') : join(dist, `${path.slice(1)}.html`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html);
 }
