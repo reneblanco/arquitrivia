@@ -1967,7 +1967,26 @@ function App() {
                 <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={28} /></div>
                 <div>
                   <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Sube tu cuestionario</h2>
-                  <p className="font-bold text-sm md:text-base">Sube tu cuestionario en PDF o Word, con preguntas y sus respuestas, y te lo acomodamos en un tablero: categorías y preguntas de la más fácil (100) a la más difícil (500). Si solo tienes tu temario, también funciona.</p>
+                  <p className="font-bold text-sm md:text-base">Sube tu cuestionario en PDF o Word y te lo convertimos en tablero. Para que salga bien, tiene que venir así:</p>
+                </div>
+              </div>
+              <div className="bg-white border-4 border-black p-4 md:p-5 mb-5 grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-5">
+                <ol className="space-y-2 font-bold text-sm md:text-base list-decimal pl-5">
+                  <li><span className="font-black">De 3 a 6 temas.</span> Cada tema es una columna del tablero.</li>
+                  <li><span className="font-black">5 preguntas por tema</span>, de la más fácil (100) a la más difícil (500). Con {aiCategories} temas son {aiCategories * 5} preguntas.</li>
+                  <li><span className="font-black">Cada pregunta con su respuesta</span>, corta: de 1 a 6 palabras.</li>
+                  <li><span className="font-black">Archivo de texto</span> en Word o PDF, de máximo 8 MB. Una foto o un escaneo no se puede leer.</li>
+                </ol>
+                <div className="flex flex-col gap-3">
+                  <pre className="bg-[#faf9f6] border-2 border-black p-3 text-xs md:text-sm font-mono whitespace-pre-wrap leading-snug">{'Tema 1: Instalaciones hidráulicas\n1. Tanque que almacena agua en la azotea.\n   Respuesta: Tinaco\n2. Depósito subterráneo de agua.\n   Respuesta: Cisterna\n…'}</pre>
+                  <a
+                    href="/plantilla-cuestionario-arquitrivia.docx"
+                    download
+                    onClick={() => track('ai_template_download')}
+                    className="self-start inline-flex items-center gap-2 bg-black text-white border-2 border-black px-4 py-2 font-black uppercase text-xs tracking-widest hover:bg-white hover:text-black"
+                  >
+                    <FileUp size={16} className="rotate-180" /> Descargar plantilla de Word
+                  </a>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
@@ -1977,7 +1996,11 @@ function App() {
                   <input
                     type="file"
                     accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-                    onChange={(e) => { setAiFile(e.target.files?.[0] || null); setAiError(''); }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (f && f.size > 8 * 1024 * 1024) { setAiFile(null); setAiError('Tu archivo pesa más de 8 MB. Quítale imágenes o guárdalo como PDF de solo texto.'); return; }
+                      setAiFile(f); setAiError('');
+                    }}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
                 </label>
@@ -1993,9 +2016,9 @@ function App() {
                     value={aiCategories}
                     onChange={(e) => setAiCategories(Number(e.target.value))}
                     className="bg-white border-4 border-black px-3 py-3 font-black"
-                    aria-label="Número de categorías"
+                    aria-label="Número de temas de tu cuestionario"
                   >
-                    {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} categorías</option>)}
+                    {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} temas</option>)}
                   </select>
                 </div>
                 <button
