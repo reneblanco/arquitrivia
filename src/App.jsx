@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import { PRELOADED_BOARDS, boardBySlug, countQuestions } from './boards.js';
+import { ROUTE_META, SITE_URL, metaForPath, topicPath } from './seo.js';
+import { FAQ } from './faq.js';
 import {
   Play, RotateCcw, Plus, Trash2, Check, X, AlertTriangle,
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
@@ -149,7 +152,9 @@ const GAMESTATE_TO_ROUTE = {
 };
 
 function pathToGameState(pathname) {
+  if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
   if (pathname.startsWith('/b/') || pathname.startsWith('/e/')) return 'deepLinkLoading';
+  if (/^\/tema\/[a-z0-9-]+\/?$/.test(pathname)) return 'topic';
   return ROUTE_TO_GAMESTATE[pathname] || 'landing';
 }
 
@@ -229,249 +234,6 @@ function whatsappUrl(text) {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
-// --- LIBRERÍA DE TABLEROS PRECARGADOS ---
-const PRELOADED_BOARDS = [
-  {
-    id: "board-historia",
-    title: "Historia y Fundamentos",
-    description: "Grandes maestros, obras icónicas y estilos arquitectónicos.",
-    color: "#ffe600",
-    categories: [
-      {
-        name: "Arquitectos Famosos",
-        questions: [
-          { id: "c1q1", points: 100, q: "¿Qué arquitecto catalán diseñó la Sagrada Familia?", a: "Antoni Gaudí", answered: false },
-          { id: "c1q2", points: 200, q: "¿Quién es el autor de la famosa frase 'Menos es más'?", a: "Ludwig Mies van der Rohe", answered: false },
-          { id: "c1q3", points: 300, q: "¿Arquitecto suizo-francés que propuso los 'Cinco puntos de la nueva arquitectura'?", a: "Le Corbusier", answered: false },
-          { id: "c1q4", points: 400, q: "¿Primera mujer en la historia en ganar el Premio Pritzker de Arquitectura?", a: "Zaha Hadid", answered: false },
-          { id: "c1q5", points: 500, q: "¿Arquitecto renacentista que diseñó la inmensa cúpula de Santa María del Fiore en Florencia?", a: "Filippo Brunelleschi", answered: false },
-        ]
-      },
-      {
-        name: "Obras Maestras",
-        questions: [
-          { id: "c2q1", points: 100, q: "Templo griego dedicado a la diosa Atenea, situado en la Acrópolis de Atenas.", a: "El Partenón", answered: false },
-          { id: "c2q2", points: 200, q: "Anfiteatro de la época del Imperio romano, construido en el siglo I en el centro de Roma.", a: "El Coliseo Romano", answered: false },
-          { id: "c2q3", points: 300, q: "Casa icónica diseñada por Frank Lloyd Wright, construida parcialmente sobre la caída de un río.", a: "Casa de la Cascada (Fallingwater)", answered: false },
-          { id: "c2q4", points: 400, q: "Museo en España mundialmente conocido por su diseño de titanio curvo, obra de Frank Gehry.", a: "Museo Guggenheim Bilbao", answered: false },
-          { id: "c2q5", points: 500, q: "Edificio en Sídney, Australia, famoso por su techo en forma de conchas superpuestas, diseñado por Jørn Utzon.", a: "Ópera de Sídney", answered: false },
-        ]
-      },
-      {
-        name: "Estilos y Épocas",
-        questions: [
-          { id: "c3q1", points: 100, q: "Estilo caracterizado por el uso del arco apuntado, la bóveda de crucería y los vitrales.", a: "Gótico", answered: false },
-          { id: "c3q2", points: 200, q: "Estilo que revivió los ideales clásicos de simetría y proporción de Grecia y Roma (s. XV y XVI).", a: "Renacentista", answered: false },
-          { id: "c3q3", points: 300, q: "Escuela de arquitectura, diseño y arte fundada en 1919 por Walter Gropius en Alemania.", a: "La Bauhaus", answered: false },
-          { id: "c3q4", points: 400, q: "Estilo ornamental de finales del s. XIX inspirado en la naturaleza.", a: "Art Nouveau / Modernismo", answered: false },
-          { id: "c3q5", points: 500, q: "Corriente que muestra las estructuras y materiales 'en crudo' (hormigón), popular en los 50s-70s.", a: "Brutalismo", answered: false },
-        ]
-      },
-      {
-        name: "Arquitectura Mexicana",
-        questions: [
-          { id: "c4q1", points: 100, q: "Arquitecto mexicano ganador del Premio Pritzker, famoso por su maestría en el uso del color, la luz y el agua.", a: "Luis Barragán", answered: false },
-          { id: "c4q2", points: 200, q: "Antigua ciudad prehispánica conocida por su Calzada de los Muertos y las Pirámides del Sol y la Luna.", a: "Teotihuacán", answered: false },
-          { id: "c4q3", points: 300, q: "Arquitecto que diseñó el Museo Nacional de Antropología y la Nueva Basílica de Guadalupe en CDMX.", a: "Pedro Ramírez Vázquez", answered: false },
-          { id: "c4q4", points: 400, q: "Edificio colonial en el centro de la CDMX, reconocible por su fachada cubierta de talavera poblana.", a: "La Casa de los Azulejos", answered: false },
-          { id: "c4q5", points: 500, q: "Ciudad universitaria declarada Patrimonio de la Humanidad, cuyo plan maestro fue dirigido por Mario Pani.", a: "Campus Central CU (UNAM)", answered: false },
-        ]
-      }
-    ]
-  },
-  {
-    id: "board-estructuras",
-    title: "Sistemas Estructurales",
-    description: "Fuerzas, cargas, materiales y cómo evitar que el edificio se caiga.",
-    color: "#ff3366",
-    categories: [
-      {
-        name: "Tipos de Cargas",
-        questions: [
-          { id: "e1q1", points: 100, q: "Peso propio del edificio y todos los elementos fijos que no cambian de posición.", a: "Carga Muerta", answered: false },
-          { id: "e1q2", points: 200, q: "Fuerza generada por el peso de las personas, muebles y elementos móviles.", a: "Carga Viva", answered: false },
-          { id: "e1q3", points: 300, q: "Fuerza lateral impredecible causada por movimientos tectónicos.", a: "Carga Sísmica", answered: false },
-          { id: "e1q4", points: 400, q: "Fuerza lateral que puede causar succión o empuje, especialmente en edificios altos.", a: "Carga de Viento", answered: false },
-          { id: "e1q5", points: 500, q: "Carga repentina y de corta duración, como una explosión o el impacto de un vehículo.", a: "Carga de Impacto", answered: false },
-        ]
-      },
-      {
-        name: "Esfuerzos Físicos",
-        questions: [
-          { id: "e2q1", points: 100, q: "Esfuerzo que tiende a aplastar o acortar un material.", a: "Compresión", answered: false },
-          { id: "e2q2", points: 200, q: "Esfuerzo que tiende a estirar o alargar un material.", a: "Tensión (o Tracción)", answered: false },
-          { id: "e2q3", points: 300, q: "Combinación de tensión y compresión que ocurre cuando una viga se dobla.", a: "Flexión", answered: false },
-          { id: "e2q4", points: 400, q: "Fuerza que tiende a cortar un material desplazando secciones adyacentes en direcciones opuestas.", a: "Cortante (Cizalladura)", answered: false },
-          { id: "e2q5", points: 500, q: "Esfuerzo que se produce cuando se aplica un momento de giro sobre el eje longitudinal de un elemento.", a: "Torsión", answered: false },
-        ]
-      },
-      {
-        name: "Elementos Estructurales",
-        questions: [
-          { id: "e3q1", points: 100, q: "Elemento vertical que soporta principalmente esfuerzos de compresión.", a: "Columna", answered: false },
-          { id: "e3q2", points: 200, q: "Elemento horizontal que soporta cargas transversales y trabaja a flexión.", a: "Viga", answered: false },
-          { id: "e3q3", points: 300, q: "Parte de la estructura que transmite las cargas directamente al terreno.", a: "Cimentación (o Zapata)", answered: false },
-          { id: "e3q4", points: 400, q: "Muro diseñado para resistir cargas horizontales paralelas a su plano (ej. sismos).", a: "Muro de Cortante (o Muro de Rigidez)", answered: false },
-          { id: "e3q5", points: 500, q: "Estructura reticular formada por barras rectas interconectadas en nodos (triángulos).", a: "Armadura (o Cercha)", answered: false },
-        ]
-      },
-      {
-        name: "Materiales",
-        questions: [
-          { id: "e4q1", points: 100, q: "Material que es excelente para resistir compresión pero muy malo para resistir tensión.", a: "Concreto (u Hormigón)", answered: false },
-          { id: "e4q2", points: 200, q: "Aleación de hierro y carbono, excelente tanto para tensión como para compresión.", a: "Acero", answered: false },
-          { id: "e4q3", points: 300, q: "Material orgánico cuyas fibras resisten bien la tensión paralela al grano.", a: "Madera", answered: false },
-          { id: "e4q4", points: 400, q: "Sistema compuesto donde el acero absorbe la tensión y el cemento la compresión.", a: "Concreto Armado (Hormigón Armado)", answered: false },
-          { id: "e4q5", points: 500, q: "Concreto al que se le aplican esfuerzos de compresión internos antes de someterlo a cargas externas.", a: "Concreto Presforzado (Pretensado o Postensado)", answered: false },
-        ]
-      }
-    ]
-  },
-  {
-    id: "board-diseno",
-    title: "Teoría del Diseño",
-    description: "Composición, proporción, color y los principios básicos del espacio.",
-    color: "#00d0ff",
-    categories: [
-      {
-        name: "Principios Ordenadores",
-        questions: [
-          { id: "d1q1", points: 100, q: "Distribución equilibrada de elementos equivalentes a ambos lados de un eje.", a: "Simetría", answered: false },
-          { id: "d1q2", points: 200, q: "Repetición regular y armónica de líneas, formas o colores.", a: "Ritmo", answered: false },
-          { id: "d1q3", points: 300, q: "Articulación de la importancia de una forma por su tamaño, forma o ubicación relativa.", a: "Jerarquía", answered: false },
-          { id: "d1q4", points: 400, q: "Línea definida por dos puntos en el espacio en torno a la cual se pueden organizar formas.", a: "Eje", answered: false },
-          { id: "d1q5", points: 500, q: "Superficie, plano o volumen de referencia que vincula y organiza a los demás elementos.", a: "Pauta", answered: false },
-        ]
-      },
-      {
-        name: "Elementos Visuales",
-        questions: [
-          { id: "d2q1", points: 100, q: "Indica posición en el espacio. No tiene largo, ancho ni profundidad.", a: "El Punto", answered: false },
-          { id: "d2q2", points: 200, q: "Prolongación de un punto; tiene longitud, dirección y posición.", a: "La Línea", answered: false },
-          { id: "d2q3", points: 300, q: "Superficie de dos dimensiones (largo y ancho) con posición y dirección.", a: "El Plano", answered: false },
-          { id: "d2q4", points: 400, q: "Forma de tres dimensiones (largo, ancho y profundidad).", a: "El Volumen", answered: false },
-          { id: "d2q5", points: 500, q: "Cualidad visual y táctil de la superficie de un material.", a: "La Textura", answered: false },
-        ]
-      },
-      {
-        name: "Proporción y Escala",
-        questions: [
-          { id: "d3q1", points: 100, q: "Relación del tamaño de un edificio o espacio respecto al tamaño del cuerpo humano.", a: "Escala Humana", answered: false },
-          { id: "d3q2", points: 200, q: "Proporción matemática famosa (1.618) utilizada desde la antigua Grecia hasta hoy.", a: "Proporción Áurea / Sección Áurea", answered: false },
-          { id: "d3q3", points: 300, q: "Sistema de medidas basado en las proporciones humanas, creado por Le Corbusier.", a: "El Modulor", answered: false },
-          { id: "d3q4", points: 400, q: "Sucesión matemática donde cada número es la suma de los dos anteriores (1, 1, 2, 3, 5, 8...).", a: "Sucesión de Fibonacci", answered: false },
-          { id: "d3q5", points: 500, q: "Estudio de las medidas y proporciones del cuerpo humano.", a: "Antropometría", answered: false },
-        ]
-      },
-      {
-        name: "Color y Luz",
-        questions: [
-          { id: "d4q1", points: 100, q: "Los tres colores pigmento primarios tradicionales.", a: "Rojo, Azul y Amarillo", answered: false },
-          { id: "d4q2", points: 200, q: "Iluminación que proviene de una abertura en el techo.", a: "Luz Cenital", answered: false },
-          { id: "d4q3", points: 300, q: "Cualidad de los colores que nos hace percibirlos como 'cálidos' o 'fríos'.", a: "Temperatura del color", answered: false },
-          { id: "d4q4", points: 400, q: "Colores que se encuentran opuestos en el círculo cromático (ej. Rojo y Verde).", a: "Colores Complementarios", answered: false },
-          { id: "d4q5", points: 500, q: "Efecto donde un color parece cambiar dependiendo de los colores que lo rodean.", a: "Contraste Simultáneo", answered: false },
-        ]
-      }
-    ]
-  },
-  {
-    id: "board-urbanismo",
-    title: "Urbanismo",
-    description: "La ciudad, la calle, la movilidad y cómo organizamos nuestro hábitat.",
-    color: "#00ff66",
-    categories: [
-      {
-        name: "Trazas Urbanas",
-        questions: [
-          { id: "u1q1", points: 100, q: "Traza urbana donde las calles se cruzan en ángulos rectos, como un tablero de ajedrez.", a: "Retícula (Ortogonal o Hipodámica)", answered: false },
-          { id: "u1q2", points: 200, q: "Traza que crece desde un centro hacia afuera, como las vías de una rueda de bicicleta.", a: "Radial o Concéntrica", answered: false },
-          { id: "u1q3", points: 300, q: "Traza irregular típica de ciudades medievales, a menudo llamada 'plato roto'.", a: "Irregular u Orgánica", answered: false },
-          { id: "u1q4", points: 400, q: "Ciudad planificada que se desarrolla a lo largo de un eje principal (río, carretera).", a: "Ciudad Lineal", answered: false },
-          { id: "u1q5", points: 500, q: "Plano urbano impulsado por Georges-Eugène Haussmann que modernizó París en el siglo XIX.", a: "Plan Haussmann", answered: false },
-        ]
-      },
-      {
-        name: "Kevin Lynch",
-        questions: [
-          { id: "u2q1", points: 100, q: "Punto de referencia físico prominente, visible a la distancia (ej. una torre, montaña).", a: "Hito (Landmark)", answered: false },
-          { id: "u2q2", points: 200, q: "Canales por donde el observador se mueve (calles, senderos, canales de tránsito).", a: "Sendas / Vías (Paths)", answered: false },
-          { id: "u2q3", points: 300, q: "Puntos estratégicos o focos intensivos hacia los que uno viaja (cruces de calles, plazas).", a: "Nodos (Nodes)", answered: false },
-          { id: "u2q4", points: 400, q: "Secciones de la ciudad de tamaño medio, reconocibles por un carácter común (barrios).", a: "Barrios / Distritos (Districts)", answered: false },
-          { id: "u2q5", points: 500, q: "Límites lineales o rupturas en la continuidad (ríos, vías de tren, muros).", a: "Bordes (Edges)", answered: false },
-        ]
-      },
-      {
-        name: "Movilidad",
-        questions: [
-          { id: "u3q1", points: 100, q: "El usuario más vulnerable y el que debería tener máxima prioridad en la pirámide de movilidad.", a: "El Peatón", answered: false },
-          { id: "u3q2", points: 200, q: "Carril exclusivo diseñado específicamente para el tránsito seguro de bicicletas.", a: "Ciclovía (o Carril Bici)", answered: false },
-          { id: "u3q3", points: 300, q: "Fenómeno donde construir más carriles vehiculares resulta en un aumento proporcional del tráfico.", a: "Tránsito Inducido", answered: false },
-          { id: "u3q4", points: 400, q: "Acrónimo de Transit-Oriented Development (Desarrollo Orientado al Transporte Público).", a: "TOD / DOT", answered: false },
-          { id: "u3q5", points: 500, q: "Concepto de urbanismo que promueve que las necesidades diarias estén a 15 minutos caminando.", a: "La ciudad de los 15 minutos", answered: false },
-        ]
-      },
-      {
-        name: "Uso de Suelo",
-        questions: [
-          { id: "u4q1", points: 100, q: "División del territorio de una ciudad en áreas con usos específicos permitidos (residencial, comercial...).", a: "Zonificación", answered: false },
-          { id: "u4q2", points: 200, q: "Acrónimo de 'Coeficiente de Uso de Suelo' (indica cuántos metros cuadrados se pueden construir).", a: "CUS", answered: false },
-          { id: "u4q3", points: 300, q: "Acrónimo de 'Coeficiente de Ocupación del Suelo' (qué porcentaje del terreno puede tener huella construida).", a: "COS", answered: false },
-          { id: "u4q4", points: 400, q: "Proceso por el cual un barrio se revaloriza, desplazando a sus habitantes originales por clases de mayor poder adquisitivo.", a: "Gentrificación", answered: false },
-          { id: "u4q5", points: 500, q: "Restricción que define qué tanto un edificio debe separarse de la calle o de sus vecinos.", a: "Restricción Frontal / Remetimiento (Setback)", answered: false },
-        ]
-      }
-    ]
-  },
-  {
-    id: "board-sustentabilidad",
-    title: "Sustentabilidad y Bioclimática",
-    description: "Asoleamiento, eficiencia energética y arquitectura respetuosa con el medio ambiente.",
-    color: "#ff8c00",
-    categories: [
-      {
-        name: "Clima y Sol",
-        questions: [
-          { id: "s1q1", points: 100, q: "Estudio de las trayectorias del sol para optimizar la luz y el calor en un edificio.", a: "Asoleamiento", answered: false },
-          { id: "s1q2", points: 200, q: "Orientación geográfica ideal en el hemisferio norte para captar calor en invierno sin sobrecalentarse en verano.", a: "Orientación Sur", answered: false },
-          { id: "s1q3", points: 300, q: "Elemento arquitectónico que bloquea el sol de verano pero permite la entrada del sol bajo de invierno.", a: "Alero (o Parasol horizontal)", answered: false },
-          { id: "s1q4", points: 400, q: "Fenómeno térmico donde la temperatura en el centro de la ciudad es mayor que en sus afueras.", a: "Isla de Calor Urbana", answered: false },
-          { id: "s1q5", points: 500, q: "Fenómeno donde el calor del sol entra por el vidrio pero no puede escapar, calentando el interior.", a: "Efecto Invernadero", answered: false },
-        ]
-      },
-      {
-        name: "Estrategias Pasivas",
-        questions: [
-          { id: "s2q1", points: 100, q: "Aberturas en fachadas opuestas que permiten que el aire circule y enfríe el espacio de manera natural.", a: "Ventilación Cruzada", answered: false },
-          { id: "s2q2", points: 200, q: "Capacidad de un material (como concreto o piedra) de absorber, almacenar y liberar calor lentamente.", a: "Masa Térmica / Inercia Térmica", answered: false },
-          { id: "s2q3", points: 300, q: "Sistema pasivo de calefacción solar que usa un muro oscuro pintado detrás de un vidrio orientado al sol.", a: "Muro Trombe", answered: false },
-          { id: "s2q4", points: 400, q: "Ventilación que aprovecha que el aire caliente es más ligero y sube, escapando por la parte alta del edificio.", a: "Efecto Chimenea / Ventilación Termosifónica", answered: false },
-          { id: "s2q5", points: 500, q: "Enfriamiento del aire al hacerlo pasar por agua, agua pulverizada o vegetación húmeda.", a: "Enfriamiento Evaporativo", answered: false },
-        ]
-      },
-      {
-        name: "Materiales Eco",
-        questions: [
-          { id: "s3q1", points: 100, q: "Sistema constructivo que utiliza tierra húmeda apisonada en cimbras.", a: "Tapial (Tierra Compactada)", answered: false },
-          { id: "s3q2", points: 200, q: "Material vegetal de rápido crecimiento, alta resistencia a la tensión y hueco en su interior.", a: "Bambú", answered: false },
-          { id: "s3q3", points: 300, q: "Medida de la cantidad total de gases de efecto invernadero emitidos para producir un material.", a: "Huella de Carbono", answered: false },
-          { id: "s3q4", points: 400, q: "Energía total consumida en la extracción, fabricación y transporte de un material hasta la obra.", a: "Energía Incorporada (Embodied Energy)", answered: false },
-          { id: "s3q5", points: 500, q: "Metodología para evaluar los impactos ambientales de un producto de 'la cuna a la tumba'.", a: "Análisis de Ciclo de Vida (ACV / LCA)", answered: false },
-        ]
-      },
-      {
-        name: "Certificaciones",
-        questions: [
-          { id: "s4q1", points: 100, q: "Certificación originada en EE.UU. para edificios verdes (Leadership in Energy and Environmental Design).", a: "LEED", answered: false },
-          { id: "s4q2", points: 200, q: "Certificación enfocada en la salud y el bienestar humano en los espacios interiores.", a: "WELL Building Standard", answered: false },
-          { id: "s4q3", points: 300, q: "Estándar alemán que exige un consumo de energía ultrabajo y hermeticidad extrema.", a: "Passivhaus", answered: false },
-          { id: "s4q4", points: 400, q: "Certificación más antigua del mundo (origen británico) para evaluación de sostenibilidad en edificios.", a: "BREEAM", answered: false },
-          { id: "s4q5", points: 500, q: "Certificación del IFC centrada en reducciones del 20% en energía, agua y energía incorporada en materiales.", a: "EDGE", answered: false },
-        ]
-      }
-    ]
-  }
-];
 
 // --- COMPONENTES COMPARTIDOS ---
 const Logo = ({ className = "", textColor = "text-black" }) => (
@@ -512,6 +274,15 @@ function Footer() {
         Hablemos →
       </button>
     </div>
+
+    <nav aria-label="Tableros por tema" className="max-w-7xl mx-auto px-6 mb-6">
+      <p className="text-xs font-black uppercase tracking-widest mb-3">Trivia por tema</p>
+      <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold">
+        {PRELOADED_BOARDS.map((b) => (
+          <li key={b.id}><RouterLink to={topicPath(b)} className="underline hover:bg-[#ffe600]">{b.topic}</RouterLink></li>
+        ))}
+      </ul>
+    </nav>
 
     <div className="max-w-7xl mx-auto px-6 border-t-2 border-black/20 pt-6 mt-4 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-black/60">
       <span>© {new Date().getFullYear()} arquitrivia. Todos los derechos reservados.</span>
@@ -788,6 +559,14 @@ function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [gameState]);
+
+  // --- SEO: título, descripción y canonical por ruta ---
+  useEffect(() => {
+    const meta = metaForPath(location.pathname) || ROUTE_META['/'];
+    document.title = meta.title;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', meta.description);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITE_URL + (meta.path || '/'));
+  }, [location.pathname]);
 
   // --- UX: si entras directo a /editor (refresh o URL), inicializa el editor con los datos guardados ---
   useEffect(() => {
@@ -1463,40 +1242,7 @@ function App() {
               </div>
 
               <div className="space-y-4">
-                {[
-                  {
-                    q: "¿Es realmente gratis?",
-                    a: "Sí. arquitrivia es 100% gratis. Sin tarjeta, sin trial, sin ‘plan premium oculto’. Si en el futuro lanzamos algo de pago, será una versión Pro opcional para escuelas — el uso individual de profes y alumnos seguirá siendo gratis."
-                  },
-                  {
-                    q: "¿Necesito registrarme o crear cuenta?",
-                    a: "No. Abres arquitrivia.com y ya. Puedes jugar Partida Rápida en 30 segundos sin registro. Si creas un tablero personalizado, te damos un link para abrirlo en cualquier computadora; te lo mandas a tu WhatsApp o a tu correo y listo."
-                  },
-                  {
-                    q: "¿Para qué materias de arquitectura sirve?",
-                    a: "Tenemos cinco tableros precargados — Historia, Estructuras, Diseño, Urbanismo y Sustentabilidad — cubriendo el grueso del temario de cualquier carrera de arquitectura. Y si das una materia más específica (Restauración, Paisaje, BIM, Composición, etc.), puedes crear tu propio tablero en 10 minutos en el editor."
-                  },
-                  {
-                    q: "¿Cómo lo proyecto en clase?",
-                    a: "Conecta tu laptop al cañón o televisión del salón como cualquier presentación. arquitrivia está diseñado para verse perfecto proyectado — letras grandes, contraste alto, casillas legibles desde el fondo del salón."
-                  },
-                  {
-                    q: "¿Funciona en clase virtual o híbrida?",
-                    a: "Sí. Comparte tu pantalla en Zoom, Google Meet o Teams como harías con cualquier presentación. Los alumnos ven el tablero en sus pantallas y los equipos coordinan respuestas por chat o por voz."
-                  },
-                  {
-                    q: "¿Cuántos equipos pueden jugar al mismo tiempo?",
-                    a: "De 1 a 4, por equipos o por personas. Con más, a cada uno le tocan muy pocas preguntas. Si tienes un grupo grande (40+ alumnos), divídelo en 4 equipos por filas o por mesas."
-                  },
-                  {
-                    q: "¿Puedo guardar mis tableros para reusarlos el siguiente semestre?",
-                    a: "Sí. Cuando guardas tu tablero te damos su link. Mándatelo a tu WhatsApp o a tu correo: cada vez que lo abras, el tablero carga listo para jugar. También te damos un link privado para corregir tus preguntas cuando quieras."
-                  },
-                  {
-                    q: "¿Quién hizo esto y por qué?",
-                    a: "arquitrivia es un proyecto hecho por estudiantes de arquitectura para profes y compañeros de la carrera. Nació después de ver que una dinámica de trivia en una clase de Historia transformó por completo el engagement del grupo. La hicimos gratis para que cualquier profe pueda hacer lo mismo sin tener que organizar el juego desde cero."
-                  }
-                ].map((item, idx) => (
+                {FAQ.map((item, idx) => (
                   <details key={idx} className="bg-white border-4 border-black p-6 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] group">
                     <summary className="font-black text-lg md:text-xl uppercase tracking-tight cursor-pointer flex items-center justify-between gap-4 list-none">
                       <span>{item.q}</span>
@@ -1668,9 +1414,91 @@ function App() {
     );
   }
 
+  // --- VISTA: PÁGINA DE TEMA (/tema/:slug) — también es la página de SEO de cada tablero ---
+  const topicBoard = gameState === 'topic' ? boardBySlug(location.pathname.split('/')[2]) : null;
+  if (gameState === 'topic' && topicBoard) {
+    const board = topicBoard;
+    const otherBoards = PRELOADED_BOARDS.filter(b => b.id !== board.id);
+    return (
+      <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col relative overflow-x-hidden font-sans">
+        {renderToast()}
+        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex flex-wrap gap-4 justify-between items-center sticky top-0 shrink-0">
+          <RouterLink to="/" className="flex items-center gap-2 font-black uppercase hover:underline">
+            <ArrowLeft size={20} /> Inicio
+          </RouterLink>
+          <RouterLink to="/tema" className="font-black uppercase text-sm tracking-widest hover:underline">Todos los temas</RouterLink>
+        </header>
+        <main className="relative z-10 max-w-7xl mx-auto px-6 py-10 md:py-14 w-full flex-1">
+          <div className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-white mb-12">
+            <div className="h-6 border-b-4 border-black" style={{ backgroundColor: board.color }}></div>
+            <div className="p-6 md:p-10">
+              <p className="text-xs md:text-sm font-black uppercase tracking-widest mb-3">Tablero de muestra · {countQuestions(board)} preguntas</p>
+              <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-4">Trivia de {board.topic}</h1>
+              <p className="text-lg md:text-xl font-bold text-gray-700 max-w-3xl mb-8">{board.intro}</p>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <button
+                  onClick={() => { track('topic_play', { board: board.id }); handleChooseBoard(board.id); }}
+                  className="bg-black text-white border-4 border-black px-8 py-4 text-lg md:text-xl font-black uppercase tracking-widest shadow-[6px_6px_0px_0px_rgba(255,230,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all flex items-center justify-center gap-3"
+                >
+                  Jugar este tablero <Play size={20} fill="currentColor" />
+                </button>
+                <button
+                  onClick={() => { track('editor_opened', { from: 'topic' }); handleEnterEditor(); }}
+                  className="bg-white text-black border-4 border-black px-8 py-4 text-lg font-black uppercase tracking-widest shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all"
+                >
+                  Crear uno con mi temario
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tighter mb-6">Las preguntas</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-14">
+            {board.categories.map((cat) => (
+              <section key={cat.name} className="bg-white border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+                <h3 className="text-xl md:text-2xl font-black uppercase tracking-tighter p-4 border-b-4 border-black" style={{ backgroundColor: board.color }}>{cat.name}</h3>
+                <ol className="divide-y-2 divide-black/10">
+                  {cat.questions.map((q) => (
+                    <li key={q.id} className="p-4">
+                      <p className="font-bold"><span className="font-black mr-2">{q.points}</span>{q.q}</p>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-sm font-black uppercase tracking-widest text-gray-600">Ver respuesta</summary>
+                        <p className="mt-1 font-bold">{q.a}</p>
+                      </details>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
+          </div>
+
+          <section className="bg-[#ffe600] border-4 border-black p-6 md:p-8 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] mb-14">
+            <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tighter mb-4">Cómo se juega en el salón</h2>
+            <ol className="list-decimal list-inside space-y-2 text-lg font-bold">
+              <li>Proyecta arquitrivia en el cañón o la tele y arma de 1 a 4 equipos.</li>
+              <li>Por turnos, cada equipo elige categoría y puntos. Si acierta suma; si falla o no contesta, resta.</li>
+              <li>Gana el equipo con más puntos cuando se acaba el tablero.</li>
+            </ol>
+          </section>
+
+          <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tighter mb-6">Otros temas</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {otherBoards.map((b) => (
+              <RouterLink key={b.id} to={topicPath(b)} className="bg-white border-4 border-black p-5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all">
+                <span className="block h-3 mb-3 border-2 border-black" style={{ backgroundColor: b.color }}></span>
+                <span className="text-xl font-black uppercase tracking-tighter leading-tight">Trivia de {b.topic}</span>
+              </RouterLink>
+            ))}
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   // --- VISTA: SETUP / LOGIN ---
   // --- VISTA: ELEGIR TABLERO ---
-  if (gameState === 'chooseBoard') {
+  if (gameState === 'chooseBoard' || gameState === 'topic') {
     const hasCustomBoard = Boolean(boardCode);
     return (
       <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col relative overflow-x-hidden font-sans">
@@ -1683,7 +1511,7 @@ function App() {
         </header>
         <main className="relative z-10 max-w-7xl mx-auto px-6 py-10 md:py-14 w-full flex-1">
           <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-3">¿Qué tablero jugamos?</h1>
-          <p className="text-lg md:text-xl font-bold text-gray-700 mb-10">Cada tablero de muestra trae 5 categorías y 25 preguntas. Toca uno para seguir.</p>
+          <p className="text-lg md:text-xl font-bold text-gray-700 mb-10">Cada tablero de muestra trae 4 categorías y 20 preguntas. Toca uno para seguir.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
             {hasCustomBoard && (
               <button
@@ -1708,7 +1536,7 @@ function App() {
                 <div className="p-6 flex flex-col gap-2 flex-1">
                   <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">{board.title}</span>
                   <span className="text-base font-bold text-gray-700">{board.description}</span>
-                  <span className="mt-auto pt-4 text-sm font-black uppercase tracking-widest flex items-center gap-2">25 preguntas <ChevronRight size={16} strokeWidth={3} /></span>
+                  <span className="mt-auto pt-4 text-sm font-black uppercase tracking-widest flex items-center gap-2">{countQuestions(board)} preguntas <ChevronRight size={16} strokeWidth={3} /></span>
                 </div>
               </button>
             ))}
