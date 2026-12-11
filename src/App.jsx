@@ -1966,8 +1966,8 @@ function App() {
               <div className="flex items-start gap-4 mb-5">
                 <div className="bg-white border-4 border-black p-3 shrink-0 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={28} /></div>
                 <div>
-                  <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Arma el tablero con tu temario</h2>
-                  <p className="font-bold text-sm md:text-base">Sube tu temario en PDF o Word y la IA te propone las categorías y las preguntas, de la más fácil (100) a la más difícil (500). Luego las revisas y corriges aquí abajo.</p>
+                  <h2 className="font-black text-2xl md:text-3xl uppercase tracking-tighter leading-none mb-2">Sube tu cuestionario</h2>
+                  <p className="font-bold text-sm md:text-base">Sube tu cuestionario en PDF o Word, con preguntas y sus respuestas, y te lo acomodamos en un tablero: categorías y preguntas de la más fácil (100) a la más difícil (500). Si solo tienes tu temario, también funciona.</p>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
@@ -2006,9 +2006,9 @@ function App() {
                   {aiLoading ? <><Loader2 size={18} className="animate-spin" /> Armando…</> : <>Generar tablero</>}
                 </button>
               </div>
-              {aiLoading && <p className="mt-4 font-bold">Leyendo tu temario y escribiendo preguntas. Tarda entre 10 y 40 segundos.</p>}
+              {aiLoading && <p className="mt-4 font-bold">Leyendo tu documento y acomodando las preguntas. Tarda entre 10 y 40 segundos.</p>}
               {aiError && <p className="mt-4 bg-white border-4 border-black px-4 py-3 font-bold text-[#ff3366]">{aiError}</p>}
-              <p className="mt-4 text-xs font-bold uppercase tracking-widest">Ojo: reemplaza las preguntas que tengas en el editor. La IA solo usa lo que viene en tu documento, pero se puede equivocar: siempre revisa antes de jugar.</p>
+              <p className="mt-4 text-xs font-bold uppercase tracking-widest">Ojo: reemplaza las preguntas que tengas en el editor. Hacemos lo mejor posible con tu documento, pero tú revisas antes de jugar.</p>
             </section>
           )}
 
@@ -2018,7 +2018,7 @@ function App() {
               <div className="flex-1">
                 <h3 className="font-black text-lg md:text-xl uppercase tracking-tighter leading-none mb-2">Revisa el tablero antes de jugar</h3>
                 <ul className="font-bold text-sm md:text-base space-y-1 list-disc pl-5">
-                  <li>La IA armó estas preguntas con tu documento, pero se puede equivocar. Si el documento venía incompleto o desordenado, las preguntas también.</li>
+                  <li>Acomodamos estas preguntas lo mejor que pudimos con tu documento, pero se pueden colar errores. Si el documento venía incompleto o desordenado, las preguntas también.</li>
                   <li>Lee cada pregunta y su respuesta, y corrige o borra lo que no te convenza.</li>
                   <li>Usa las flechas para acomodarlas de la más fácil (100) a la más difícil (500).</li>
                   {aiReview.unchecked > 0 && (
