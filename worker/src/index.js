@@ -138,6 +138,7 @@ export function isGrounded({ q, a }, idx) {
   return hits / words.length >= 0.6;
 }
 
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const clean = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Normaliza lo que regrese el modelo al formato del editor (puntos por orden).
@@ -151,12 +152,14 @@ export function normalizeBoard(raw, nCategories, source) {
     data = m ? JSON.parse(m[0]) : null;
   }
   const cats = Array.isArray(data?.categories) ? data.categories : [];
+  const seen = new Set(); // la misma respuesta no se repite en el tablero
+  const fresh = ({ a }) => { const k = norm(a); if (seen.has(k)) return false; seen.add(k); return true; };
   const out = cats
     .map((c) => ({
       name: clean(c?.name, 40),
       questions: (Array.isArray(c?.questions) ? c.questions : [])
-        .map((q) => ({ q: clean(q?.q, 220), a: clean(q?.a, 120) }))
-        .filter((q) => q.q && q.a && !leaks(q))
+        .map((q) => ({ q: clean(q?.q, 220), a: cap(clean(q?.a, 120)) }))
+        .filter((q) => q.q && q.a && !leaks(q) && fresh(q))
         .map((q, i) => ({ ...q, i, ok: isGrounded(q, idx) }))
         .sort((x, y) => (y.ok - x.ok) || (x.i - y.i))
         .slice(0, 5)

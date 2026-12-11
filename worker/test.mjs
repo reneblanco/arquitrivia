@@ -37,3 +37,4 @@ const b = normalizeBoard({ categories: [{ name: 'A', questions: [
   { q: 'pista', a: 'Desagües' }, { q: 'pista', a: 'Madrid' }, { q: 'pista', a: 'Teotihuacan' }, { q: 'pista', a: 'Roma' } ] }] }, 4,
   'Traza reticular de Teotihuacan; Le Corbusier; desagües sanitarios con pendiente.');
 console.log('pick', b.categories[0].questions.map((q) => `${q.points}:${q.a}${q.check ? '?' : ''}`).join(' '));
+console.log('dedupe', normalizeBoard({ categories: [{ name: 'A', questions: [{ q: 'p', a: 'DOT' }, { q: 'p', a: 'dot' }, { q: 'p', a: 'jan gehl' }, { q: 'p', a: 'Densidad' }] }] }, 4).categories[0].questions.map((q) => q.a).join(','));
