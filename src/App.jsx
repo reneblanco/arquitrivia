@@ -478,7 +478,7 @@ function App() {
 
   // --- DEEP LINK: /b/:code ---
   // Cuando alguien abre arquitrivia.com/b/ARQ-X7B2, cargamos ese tablero
-  // automáticamente y lo mandamos a /setup con todo precargado.
+  // automáticamente y lo mandamos a /equipos con todo precargado.
   useEffect(() => {
     const editLink = extractEditLink(location.pathname);
     if (!editLink || !user) return;
@@ -539,7 +539,7 @@ function App() {
           setSelectedBoardId('custom');
           track('board_link_opened');
           showToast('success', "Tablero cargado. Configura tu partida.");
-          navigate('/setup', { replace: true });
+          navigate('/equipos', { replace: true });
         } else {
           showToast('error', `No encontramos ese tablero. Revisa que el link esté completo.`);
           navigate('/', { replace: true });
