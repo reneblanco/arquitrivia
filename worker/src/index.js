@@ -54,7 +54,14 @@ async function extractText(file, env) {
   if (!ext) throw new UserError('Sube un PDF, un Word (.docx) o un archivo de texto.');
   if (file.size > MAX_FILE_BYTES) throw new UserError('El archivo pesa más de 8 MB. Prueba con solo las páginas del temario.');
   if (ext === '.txt' || ext === '.md') return await file.text();
-  const result = await env.AI.toMarkdown({ name, blob: new Blob([await file.arrayBuffer()]) });
+  const MIME = { '.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  let result;
+  try {
+    result = await env.AI.toMarkdown({ name, blob: new Blob([await file.arrayBuffer()], { type: MIME[ext] }) });
+  } catch (err) {
+    console.error('toMarkdown failed', String(err?.message || err));
+    throw new UserError(`No pudimos leer ese archivo (${String(err?.message || err).slice(0, 120)}). Prueba guardarlo como PDF o como Word (.docx) otra vez.`);
+  }
   const doc = Array.isArray(result) ? result[0] : result;
   if (!doc || doc.format === 'error') throw new UserError('No pudimos leer ese archivo. Si es un PDF escaneado (foto), prueba con uno que tenga texto.');
   return doc.data || '';
@@ -246,7 +253,7 @@ export default {
       if (/neuron|quota|limit|429|capacity/i.test(msg)) {
         return json({ error: 'Por hoy ya no podemos armar más tableros automáticos. Intenta mañana o arma el tablero a mano.' }, 429, cors);
       }
-      return json({ error: 'Algo falló al generar el tablero. Intenta otra vez en un momento.' }, 500, cors);
+      return json({ error: 'Algo falló al generar el tablero. Intenta otra vez en un momento.', detail: msg.slice(0, 200) }, 500, cors);
     }
   },
 };
