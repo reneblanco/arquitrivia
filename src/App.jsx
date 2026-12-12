@@ -8,7 +8,7 @@ import {
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
   Trophy, ArrowUpRight, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
-  Link, MessageCircle, Cloud, Loader2, Sparkles, FileUp, ChevronUp, ChevronDown
+  Link, MessageCircle, Cloud, Loader2, FileUp, ChevronUp, ChevronDown
 } from 'lucide-react';
 
 import { initializeApp } from "firebase/app";
@@ -1941,21 +1941,40 @@ function App() {
 
   // --- VISTA: EDITOR DE TABLEROS (NUBE) ---
   if (gameState === 'editor') {
+    // Modo trabajo: diseño sobrio para laptop/iPad. El brutalismo grande se queda en las pantallas de juego.
+    const blank = isBlankBoard(editingCategories);
+    const step = blank ? 1 : boardCode ? 3 : 2;
+    const activeCat = editingCategories[activeEditCatIndex];
+    const card = 'bg-white border border-[#e6e4df] rounded-xl p-5';
+    const field = 'w-full bg-white border border-[#d9d6cf] rounded-lg px-3 py-2.5 text-base text-[#1a1a1a] placeholder:text-[#a8a59d] focus:outline-none focus:border-black focus:ring-2 focus:ring-[#ffe600]';
+    const eyebrow = 'text-xs font-semibold tracking-wide text-[#8a877f] uppercase mb-1';
+    const renderStep = (n, label) => {
+      const state = step > n ? 'done' : step === n ? 'now' : 'next';
+      return (
+        <div className="flex items-center gap-2.5">
+          <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
+            state === 'done' ? 'bg-black text-[#ffe600]' : state === 'now' ? 'bg-[#ffe600] text-black border-2 border-black' : 'bg-white text-[#8a877f] border border-[#d9d6cf]'
+          }`}>{state === 'done' ? <Check size={16} strokeWidth={3} /> : n}</span>
+          <span className={`text-sm md:text-[15px] ${state === 'now' ? 'font-semibold text-black' : state === 'done' ? 'text-black' : 'text-[#8a877f]'}`}>{label}</span>
+        </div>
+      );
+    };
     return (
-      <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col font-sans relative overflow-x-hidden">
+      <div className="min-h-screen bg-[#f6f5f1] text-[#1a1a1a] flex flex-col font-sans">
         {renderToast()}
-        <div className="absolute inset-0 z-0 pointer-events-none opacity-20 fixed" style={{
-          backgroundImage: 'linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)',
-          backgroundSize: '40px 40px'
-        }}></div>
-        <header className="relative z-50 border-b-4 border-black bg-white px-4 md:px-6 py-3 flex justify-between items-center sticky top-0 shadow-sm shrink-0 gap-2">
-          <button onClick={() => setGameState('setup')} className="flex items-center gap-2 font-bold uppercase hover:underline text-xs md:text-sm shrink-0">
-            <ArrowLeft size={18} /> <span className="hidden sm:inline">Cancelar y Volver</span>
-          </button>
+        <header className="sticky top-0 z-50 bg-white border-b border-[#e6e4df] px-4 md:px-8 h-16 flex justify-between items-center gap-3 shrink-0">
+          <div className="flex items-center gap-4 md:gap-5 min-w-0">
+            <button onClick={() => setGameState('setup')} className="flex items-center gap-1.5 text-sm text-[#5c5a54] hover:text-black shrink-0">
+              <ArrowLeft size={16} /> Salir
+            </button>
+            <span className="font-black text-xl tracking-tight hidden sm:inline">arquitrivia</span>
+            <span className="hidden md:inline w-px h-6 bg-[#e6e4df]" />
+            <span className={`hidden md:inline text-sm ${boardCode ? 'text-[#1f8a4c]' : 'text-[#8a877f]'}`}>{boardCode ? 'Guardado en la nube' : 'Sin guardar'}</span>
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handleStartFreshBoard}
-              className="flex items-center gap-1 md:gap-2 bg-white border-2 border-black text-black px-3 md:px-4 py-2 font-black uppercase tracking-widest text-[10px] md:text-xs hover:bg-[#ff3366] hover:text-white transition-all shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px]"
+              className="flex items-center gap-1.5 text-sm text-[#1a1a1a] px-3 py-2 rounded-lg border border-[#d9d6cf] bg-white hover:bg-[#f6f5f1]"
               title="Empezar un tablero nuevo desde cero"
             >
               <RotateCcw size={14} /> <span className="hidden md:inline">Empezar de cero</span><span className="md:hidden">Nuevo</span>
@@ -1963,280 +1982,246 @@ function App() {
             <button
               onClick={handleSaveEditor}
               disabled={isSaving}
-              className="flex items-center gap-1 md:gap-2 bg-[#ffe600] border-2 border-black text-black px-3 md:px-5 py-2 font-black uppercase tracking-widest text-[10px] md:text-xs hover:bg-black hover:text-white transition-all shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] disabled:bg-gray-400 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 text-sm font-semibold bg-[#ffe600] text-black border border-black rounded-lg px-4 py-2 hover:bg-[#ffd900] disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Cloud size={14} />}
-              {isSaving ? "Guardando..." : "Guardar en la Nube"}
+              {isSaving ? 'Guardando…' : 'Guardar y compartir'}
             </button>
           </div>
         </header>
 
-        <main className="relative z-10 flex-1 p-4 md:p-6 lg:p-8 w-full max-w-[1500px] mx-auto pb-20 grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
-          <aside className="space-y-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 lg:pb-2">
-          {AI_URL && (
-            <section className="bg-[#ffe600] border-4 border-black p-5 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
-              <div className="flex items-start gap-3 mb-4">
-                <div className="bg-white border-4 border-black p-2 shrink-0 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]"><Sparkles size={22} /></div>
-                <div>
-                  <h2 className="font-black text-xl uppercase tracking-tighter leading-none mb-1">Sube tu cuestionario</h2>
-                  <p className="font-bold text-sm">Sube tu cuestionario en PDF o Word y te lo convertimos en tablero. Para que salga bien, tiene que venir así:</p>
-                </div>
-              </div>
-              <div className="bg-white border-4 border-black p-4 mb-4 grid grid-cols-1 gap-4">
-                <ol className="space-y-1.5 font-bold text-sm list-decimal pl-5">
-                  <li><span className="font-black">De 3 a 6 temas.</span> Cada tema es una columna del tablero.</li>
-                  <li><span className="font-black">5 preguntas por tema</span>, de la más fácil (100) a la más difícil (500). Con {aiCategories} temas son {aiCategories * 5} preguntas.</li>
-                  <li><span className="font-black">Cada pregunta con su respuesta</span>, corta: de 1 a 6 palabras.</li>
-                  <li><span className="font-black">Archivo de texto</span> en Word o PDF, de máximo 8 MB. Una foto o un escaneo no se puede leer.</li>
-                </ol>
-                <div className="flex flex-col gap-3">
-                  <pre className="bg-[#faf9f6] border-2 border-black p-3 text-xs font-mono whitespace-pre-wrap leading-snug">{'Tema 1: Instalaciones hidráulicas\n1. Tanque que almacena agua en la azotea.\n   Respuesta: Tinaco\n2. Depósito subterráneo de agua.\n   Respuesta: Cisterna\n…'}</pre>
-                  <a
-                    href="/plantilla-cuestionario-arquitrivia.docx"
-                    download
-                    onClick={() => track('ai_template_download')}
-                    className="self-start inline-flex items-center gap-2 bg-black text-white border-2 border-black px-4 py-2 font-black uppercase text-xs tracking-widest hover:bg-white hover:text-black"
-                  >
-                    <FileUp size={16} className="rotate-180" /> Descargar plantilla de Word
-                  </a>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3">
-                <label className="relative bg-white border-4 border-black p-3 cursor-pointer hover:bg-[#faf9f6] flex items-center gap-3 min-w-0">
-                  <FileUp size={24} className="shrink-0" />
-                  <span className="font-black uppercase text-sm truncate">{aiFile ? aiFile.name : 'Elegir PDF o Word'}</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null;
-                      if (f && f.size > 8 * 1024 * 1024) { setAiFile(null); setAiError('Tu archivo pesa más de 8 MB. Quítale imágenes o guárdalo como PDF de solo texto.'); return; }
-                      setAiFile(f); setAiError('');
-                    }}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                </label>
-                <div className="grid grid-cols-[1fr_auto] gap-3">
-                  <input
-                    type="text"
-                    value={aiSubject}
-                    onChange={(e) => setAiSubject(e.target.value.slice(0, 80))}
-                    placeholder="Materia (opcional)"
-                    className="w-full bg-white border-4 border-black px-4 py-3 font-bold focus:outline-none min-w-0"
-                  />
-                  <select
-                    value={aiCategories}
-                    onChange={(e) => setAiCategories(Number(e.target.value))}
-                    className="bg-white border-4 border-black px-3 py-3 font-black"
-                    aria-label="Número de temas de tu cuestionario"
-                  >
-                    {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} temas</option>)}
-                  </select>
-                </div>
-                <button
-                  onClick={handleGenerateFromFile}
-                  disabled={!aiFile || aiLoading}
-                  className="bg-black text-white border-4 border-black px-5 py-3 font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {aiLoading ? <><Loader2 size={18} className="animate-spin" /> Armando…</> : <>Generar tablero</>}
-                </button>
-              </div>
-              {aiLoading && <p className="mt-4 font-bold">Leyendo tu documento y acomodando las preguntas. Tarda entre 10 y 40 segundos.</p>}
-              {aiError && <p className="mt-4 bg-white border-4 border-black px-4 py-3 font-bold text-[#ff3366]">{aiError}</p>}
-              <p className="mt-3 text-[11px] font-bold uppercase tracking-wider">Ojo: reemplaza las preguntas que tengas en el editor. Hacemos lo mejor posible con tu documento, pero tú revisas antes de jugar.</p>
+        <nav aria-label="Pasos" className="bg-white border-b border-[#e6e4df] px-4 py-3 md:py-4 flex items-center justify-center gap-3 md:gap-4 overflow-x-auto">
+          {renderStep(1, "Sube tu cuestionario")}
+          <span className="w-6 md:w-12 h-px bg-[#d9d6cf] shrink-0" />
+          {renderStep(2, "Revisa y acomoda")}
+          <span className="w-6 md:w-12 h-px bg-[#d9d6cf] shrink-0" />
+          {renderStep(3, "Guarda y comparte")}
+        </nav>
+
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 pb-20 grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
+          <aside className="space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pb-2">
+            <section className={card}>
+              <div className={eyebrow}>Paso 1{!blank && ' · Listo'}</div>
+              <h2 className="text-lg font-semibold mb-1">Sube tu cuestionario</h2>
+              {AI_URL ? (
+                <>
+                  <p className="text-sm text-[#5c5a54] mb-4">
+                    {blank
+                      ? 'En PDF o Word, y te lo convertimos en tablero. Para que salga bien, tiene que venir así:'
+                      : '¿Quieres usar otro archivo? Al generar se reemplazan las preguntas que tienes ahora.'}
+                  </p>
+                  <details open={blank} className="group mb-4">
+                    <summary className="text-sm font-medium cursor-pointer list-none flex items-center gap-1 mb-2 [&::-webkit-details-marker]:hidden">
+                      <ChevronRight size={16} className="transition-transform group-open:rotate-90" /> Cómo debe venir tu cuestionario
+                    </summary>
+                    <ol className="space-y-1.5 text-sm list-decimal pl-5 text-[#3d3b36] mb-3">
+                      <li><b className="font-semibold text-black">De 3 a 6 temas.</b> Cada tema es una columna del tablero.</li>
+                      <li><b className="font-semibold text-black">5 preguntas por tema</b>, de la más fácil (100) a la más difícil (500). Con {aiCategories} temas son {aiCategories * 5} preguntas.</li>
+                      <li><b className="font-semibold text-black">Cada pregunta con su respuesta</b>, corta: de 1 a 6 palabras.</li>
+                      <li><b className="font-semibold text-black">Archivo de texto</b> en Word o PDF, de máximo 8 MB. Una foto o un escaneo no se puede leer.</li>
+                    </ol>
+                    <pre className="bg-[#f6f5f1] rounded-lg p-3 text-xs font-mono whitespace-pre-wrap leading-snug text-[#3d3b36] mb-3">{'Tema 1: Instalaciones hidráulicas\n1. Tanque que almacena agua en la azotea.\n   Respuesta: Tinaco\n2. Depósito subterráneo de agua.\n   Respuesta: Cisterna\n…'}</pre>
+                    <a
+                      href="/plantilla-cuestionario-arquitrivia.docx"
+                      download
+                      onClick={() => track('ai_template_download')}
+                      className="inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-2 hover:text-[#5c5a54]"
+                    >
+                      <FileUp size={14} className="rotate-180" /> Descargar plantilla de Word
+                    </a>
+                  </details>
+                  <div className="space-y-3">
+                    <label className="relative flex items-center gap-2.5 border border-dashed border-[#a8a59d] rounded-lg p-3 cursor-pointer hover:bg-[#f6f5f1] min-w-0">
+                      <FileUp size={18} className="shrink-0 text-[#5c5a54]" />
+                      <span className="text-sm truncate">{aiFile ? aiFile.name : 'Elegir archivo PDF o Word'}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          if (f && f.size > 8 * 1024 * 1024) { setAiFile(null); setAiError('Tu archivo pesa más de 8 MB. Quítale imágenes o guárdalo como PDF de solo texto.'); return; }
+                          setAiFile(f); setAiError('');
+                        }}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      />
+                    </label>
+                    <div className="grid grid-cols-[1fr_auto] gap-2">
+                      <input type="text" value={aiSubject} onChange={(e) => setAiSubject(e.target.value.slice(0, 80))} placeholder="Materia (opcional)" className={field} />
+                      <select value={aiCategories} onChange={(e) => setAiCategories(Number(e.target.value))} className={`${field} w-auto`} aria-label="Número de temas de tu cuestionario">
+                        {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} temas</option>)}
+                      </select>
+                    </div>
+                    <button
+                      onClick={handleGenerateFromFile}
+                      disabled={!aiFile || aiLoading}
+                      className={`w-full rounded-lg px-4 py-3 text-base font-semibold flex items-center justify-center gap-2 disabled:cursor-not-allowed ${
+                        blank ? 'bg-[#ffe600] border border-black text-black hover:bg-[#ffd900] disabled:opacity-50' : 'bg-black text-white hover:bg-[#333] disabled:opacity-40'
+                      }`}
+                    >
+                      {aiLoading ? <><Loader2 size={18} className="animate-spin" /> Armando tu tablero…</> : 'Convertir en tablero'}
+                    </button>
+                  </div>
+                  {aiLoading && <p className="mt-3 text-sm text-[#5c5a54]">Leyendo tu documento y acomodando las preguntas. Tarda entre 10 y 40 segundos.</p>}
+                  {aiError && <p className="mt-3 text-sm text-[#c2264d] bg-[#fff6f8] border border-[#ffb3c4] rounded-lg px-3 py-2">{aiError}</p>}
+                </>
+              ) : (
+                <p className="text-sm text-[#5c5a54]">Llena las preguntas a mano en el paso 2.</p>
+              )}
             </section>
-          )}
 
-          <div className="bg-white border-4 border-black p-5 flex gap-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] items-start">
-            <div className="bg-[#00d0ff] border-4 border-black p-2 shrink-0">
-              <Info size={20} />
-            </div>
-            <div>
-              <h3 className="font-black text-base uppercase mb-2">Instrucciones del Editor</h3>
-              <ul className="text-gray-700 font-medium space-y-1 text-sm list-disc list-inside">
-                <li>Puedes tener <strong>entre 1 y 6 temas</strong> (columnas) en tu tablero.</li>
-                <li>Las preguntas de <strong>100 puntos</strong> deben ser las más fáciles.</li>
-                <li>Las preguntas de <strong>500 puntos</strong> deben ser las más difíciles.</li>
-                <li>Al hacer clic en "Guardar en la Nube" te damos un link para abrir este tablero en cualquier computadora. Te lo puedes mandar a tu WhatsApp o a tu correo.</li>
+            <section className={card}>
+              <div className={eyebrow}>Paso 3</div>
+              <h2 className="text-lg font-semibold mb-1">Guarda y comparte</h2>
+              {boardCode ? (
+                <>
+                  <p className="text-sm text-[#5c5a54] mb-2">Este es el link de tu tablero. Si cambias algo, vuelve a guardar.</p>
+                  <p className="text-sm font-mono bg-[#f6f5f1] rounded-lg px-3 py-2 break-all">{`${window.location.origin}/b/${boardCode}`}</p>
+                </>
+              ) : (
+                <p className="text-sm text-[#5c5a54]">Cuando termines, dale a <b className="font-semibold text-black">Guardar y compartir</b>. Te damos un link para abrirlo en cualquier computadora; mándatelo por WhatsApp o correo.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl p-5 text-sm text-[#5c5a54] leading-relaxed border border-[#e6e4df]">
+              <h3 className="text-sm font-semibold text-black mb-1.5">Cómo funciona el tablero</h3>
+              <ul className="space-y-1 list-disc pl-4">
+                <li>Cada tema es una columna, de 1 a 6.</li>
+                <li>100 es la pregunta más fácil y 500 la más difícil.</li>
+                <li>Usa las flechas para cambiar el orden.</li>
               </ul>
-            </div>
-          </div>
-
-          <div className="bg-white border-4 border-black p-5 flex flex-col gap-2 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
-            <div className="min-w-0">
-              <h3 className="font-black text-base mb-1 uppercase flex items-center gap-2">
-                Link de tu tablero
-                {!boardCode && <span className="bg-[#ff3366] text-white border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">No guardado</span>}
-                {boardCode && <span className="bg-[#00ff66] text-black border-2 border-black text-[10px] px-2 py-0.5 uppercase tracking-widest font-bold">Activo</span>}
-              </h3>
-              <p className="text-gray-600 font-medium text-sm break-all">
-                {boardCode
-                  ? `${window.location.origin}/b/${boardCode}`
-                  : "Guarda el tablero para generar su link."}
-              </p>
-            </div>
-          </div>
-
+            </section>
           </aside>
 
-          <div className="min-w-0">
-          {aiReview && (
-            <section role="status" className="bg-white border-4 border-[#ff3366] p-5 mb-6 shadow-[6px_6px_0px_0px_rgba(255,51,102,1)] flex gap-4 items-start">
-              <div className="bg-[#ff3366] text-white border-4 border-black p-2 shrink-0"><AlertTriangle size={24} /></div>
-              <div className="flex-1">
-                <h3 className="font-black text-lg md:text-xl uppercase tracking-tighter leading-none mb-2">Revisa el tablero antes de jugar</h3>
-                <ul className="font-bold text-sm md:text-base space-y-1 list-disc pl-5">
-                  <li>Acomodamos estas preguntas lo mejor que pudimos con tu documento, pero se pueden colar errores. Si el documento venía incompleto o desordenado, las preguntas también.</li>
-                  <li>Lee cada pregunta y su respuesta, y corrige o borra lo que no te convenza.</li>
-                  <li>Usa las flechas para acomodarlas de la más fácil (100) a la más difícil (500).</li>
+          <div className="min-w-0 space-y-4">
+            <div>
+              <div className={eyebrow}>Paso 2</div>
+              <h1 className="text-2xl md:text-[28px] font-bold tracking-tight leading-tight">{blank ? 'Escribe tus preguntas' : 'Revisa y acomoda tus preguntas'}</h1>
+              <p className="text-[15px] text-[#5c5a54] mt-1">
+                {blank
+                  ? 'Sube tu cuestionario en el paso 1 o llena los espacios aquí abajo, tema por tema.'
+                  : 'Lee cada pregunta con su respuesta y corrige lo que haga falta antes de jugar.'}
+              </p>
+            </div>
+
+            {aiReview && (
+              <section role="status" className="bg-[#fffbe0] border border-[#f0dc5a] rounded-xl p-4 flex gap-3 items-start text-sm">
+                <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1 text-[#3d3b36]">
+                  <p><b className="font-semibold text-black">Revisa antes de jugar.</b> Acomodamos las preguntas lo mejor que pudimos con tu documento, pero se pueden colar errores.</p>
                   {aiReview.missing > 0 && (
-                    <li>{aiReview.missing === 1 ? 'Tu documento no alcanzó para 1 pregunta' : `Tu documento no alcanzó para ${aiReview.missing} preguntas`}: te dejamos esos espacios vacíos para que los llenes.</li>
+                    <p>{aiReview.missing === 1 ? 'Tu documento no alcanzó para 1 pregunta' : `Tu documento no alcanzó para ${aiReview.missing} preguntas`}: te dejamos esos espacios vacíos para que los llenes.</p>
                   )}
                   {aiReview.unchecked > 0 && (
-                    <li className="text-[#ff3366]">{aiReview.unchecked === 1 ? 'Hay 1 pregunta marcada en rosa' : `Hay ${aiReview.unchecked} preguntas marcadas en rosa`}: no encontramos su respuesta en tu documento. Revísalas con más cuidado.</li>
+                    <p className="text-[#c2264d]">{aiReview.unchecked === 1 ? 'Hay 1 pregunta marcada en rosa' : `Hay ${aiReview.unchecked} preguntas marcadas en rosa`}: no encontramos su respuesta en tu documento.</p>
                   )}
-                </ul>
-              </div>
-              <button onClick={() => setAiReview(null)} aria-label="Cerrar aviso" className="shrink-0 border-2 border-black p-1 hover:bg-black hover:text-white"><X size={18} /></button>
-            </section>
-          )}
-
-          {isBlankBoard(editingCategories) && (
-            <div className="bg-white border-4 border-dashed border-black p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="font-bold text-sm">¿No tienes tu cuestionario a la mano? Llena los espacios aquí abajo o empieza con un tablero de ejemplo y cámbiale lo que quieras.</p>
-              <button onClick={handleLoadSampleBoard} className="shrink-0 bg-white border-2 border-black px-4 py-2 font-black uppercase text-xs tracking-widest hover:bg-black hover:text-white">Usar tablero de ejemplo</button>
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2 mb-6 items-center">
-            {editingCategories.map((cat, idx) => (
-              <button
-                key={idx}
-                onClick={() => setActiveEditCatIndex(idx)}
-                className={`px-4 md:px-6 py-3 border-4 border-black font-black uppercase tracking-widest transition-all text-center text-sm ${
-                  activeEditCatIndex === idx
-                    ? 'bg-black text-white shadow-[6px_6px_0px_0px_rgba(255,230,0,1)] -translate-y-1'
-                    : 'bg-white text-black hover:bg-gray-100 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1'
-                }`}
-              >
-                {cat.name || `Cat ${idx + 1}`}
-              </button>
-            ))}
-
-            {editingCategories.length < 6 && (
-              <button
-                onClick={handleAddCategory}
-                className="ml-2 px-4 py-3 bg-[#00ff66] border-4 border-black font-black uppercase tracking-widest text-sm flex items-center gap-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
-                title="Añadir otro tema"
-              >
-                <Plus size={18} strokeWidth={3} /> Añadir tema
-              </button>
+                </div>
+                <button onClick={() => setAiReview(null)} aria-label="Cerrar aviso" className="shrink-0 p-1 rounded hover:bg-black/5"><X size={16} /></button>
+              </section>
             )}
-          </div>
 
-          {editingCategories[activeEditCatIndex] && (
-            <div className="bg-white border-4 border-black p-4 md:p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] relative">
-              <div className="mb-6 border-b-4 border-black pb-6 flex flex-col md:flex-row gap-4 justify-between md:items-end">
-                <div className="flex-1">
-                  <label className="block font-black uppercase tracking-widest text-sm mb-3 text-gray-500">Nombre del tema</label>
-                  <input
-                    type="text"
-                    value={editingCategories[activeEditCatIndex].name}
-                    onChange={(e) => handleUpdateCategoryName(e.target.value)}
-                    placeholder="Ej: Estructuras Metálicas"
-                    className="w-full bg-[#faf9f6] border-4 border-black px-5 py-4 text-2xl font-black uppercase tracking-tighter focus:outline-none focus:bg-[#ffe600]/20 transition-colors shadow-inner"
-                  />
+            {blank && (
+              <div className="border border-dashed border-[#a8a59d] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+                <p className="text-[#5c5a54]">¿No tienes tu cuestionario a la mano? Empieza con un tablero de ejemplo y cámbiale lo que quieras.</p>
+                <button onClick={handleLoadSampleBoard} className="shrink-0 rounded-lg border border-[#d9d6cf] bg-white px-3 py-2 font-medium hover:bg-[#f6f5f1]">Usar tablero de ejemplo</button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 items-center">
+              {editingCategories.map((cat, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setActiveEditCatIndex(idx)}
+                  className={`px-4 py-2 rounded-full text-[15px] border transition-colors ${
+                    activeEditCatIndex === idx ? 'bg-black text-white border-black font-semibold' : 'bg-white text-[#1a1a1a] border-[#d9d6cf] hover:border-black'
+                  }`}
+                >
+                  {cat.name || `Tema ${idx + 1}`}
+                  {cat.questions.some((q) => q.check) && <span className="ml-1.5 inline-block w-2 h-2 rounded-full bg-[#ff3366] align-middle" />}
+                </button>
+              ))}
+              {editingCategories.length < 6 && (
+                <button onClick={handleAddCategory} className="px-4 py-2 rounded-full text-[15px] border border-dashed border-[#a8a59d] text-[#5c5a54] hover:border-black hover:text-black flex items-center gap-1" title="Añadir otro tema">
+                  <Plus size={16} /> Agregar tema
+                </button>
+              )}
+            </div>
+
+            {activeCat && (
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="flex-1 max-w-md">
+                    <span className="sr-only">Nombre del tema</span>
+                    <input
+                      type="text"
+                      value={activeCat.name}
+                      onChange={(e) => handleUpdateCategoryName(e.target.value)}
+                      placeholder="Nombre del tema, ej.: Estructuras metálicas"
+                      className={`${field} text-xl font-semibold`}
+                    />
+                  </label>
+                  {editingCategories.length > 1 && (
+                    <button onClick={handleRemoveCategory} className="sm:ml-auto text-sm text-[#c2264d] hover:underline flex items-center gap-1 self-start sm:self-auto">
+                      <Trash2 size={14} /> Eliminar tema
+                    </button>
+                  )}
                 </div>
 
-                {editingCategories.length > 1 && (
-                  <button
-                    onClick={handleRemoveCategory}
-                    className="bg-white text-[#ff3366] border-4 border-[#ff3366] hover:bg-[#ff3366] hover:text-white px-6 py-4 font-bold uppercase tracking-widest text-sm flex items-center gap-2 transition-colors shadow-[6px_6px_0px_0px_rgba(255,51,102,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px]"
-                  >
-                    <Trash2 size={20} strokeWidth={3} /> Eliminar tema
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-4">
-                {editingCategories[activeEditCatIndex].questions.map((q, qIndex) => (
-                  <div key={q.id} className={`border-4 p-3 md:p-4 flex flex-col md:flex-row gap-4 group hover:shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] transition-shadow ${q.check ? 'bg-[#ff3366]/10 border-[#ff3366]' : 'bg-[#faf9f6] border-black'}`}>
-                    <div className="shrink-0 flex md:flex-col items-center justify-center md:justify-start gap-2">
-                      <div className="bg-black text-[#ffe600] font-black text-2xl px-6 py-3 border-4 border-black shadow-[6px_6px_0px_0px_rgba(255,230,0,1)]">
-                        {q.points}
-                      </div>
-                      <div className="flex md:mt-2 gap-1">
-                        <button onClick={() => handleMoveQuestion(qIndex, -1)} disabled={qIndex === 0} aria-label="Subir pregunta (más fácil)" title="Subir (más fácil)" className="bg-white border-2 border-black p-1 hover:bg-[#ffe600] disabled:opacity-30 disabled:cursor-not-allowed"><ChevronUp size={18} /></button>
-                        <button onClick={() => handleMoveQuestion(qIndex, 1)} disabled={qIndex === editingCategories[activeEditCatIndex].questions.length - 1} aria-label="Bajar pregunta (más difícil)" title="Bajar (más difícil)" className="bg-white border-2 border-black p-1 hover:bg-[#ffe600] disabled:opacity-30 disabled:cursor-not-allowed"><ChevronDown size={18} /></button>
-                      </div>
+                {activeCat.questions.map((q, qIndex) => (
+                  <div key={q.id} className={`rounded-xl border p-3 md:p-4 grid grid-cols-[56px_1fr_32px] md:grid-cols-[64px_minmax(0,1fr)_minmax(0,280px)_32px] gap-3 items-start ${q.check ? 'bg-[#fff6f8] border-[#ffb3c4]' : 'bg-white border-[#e6e4df]'}`}>
+                    <span className="bg-black text-[#ffe600] font-bold text-[15px] rounded-md text-center py-2">{q.points}</span>
+                    <label className="min-w-0">
+                      <span className="sr-only">Pregunta de {q.points} puntos</span>
+                      <textarea
+                        value={q.q}
+                        onChange={(e) => handleUpdateQuestion(qIndex, 'q', e.target.value)}
+                        rows="2"
+                        placeholder="Escribe la pregunta"
+                        className={`${field} resize-none leading-snug`}
+                      />
+                    </label>
+                    <div className="flex flex-col gap-1 row-span-2 md:row-span-1 md:order-last">
+                      <button onClick={() => handleMoveQuestion(qIndex, -1)} disabled={qIndex === 0} aria-label="Subir pregunta (más fácil)" title="Subir (más fácil)" className="h-7 rounded-md border border-[#d9d6cf] bg-white flex items-center justify-center hover:border-black disabled:opacity-30 disabled:cursor-not-allowed"><ChevronUp size={16} /></button>
+                      <button onClick={() => handleMoveQuestion(qIndex, 1)} disabled={qIndex === activeCat.questions.length - 1} aria-label="Bajar pregunta (más difícil)" title="Bajar (más difícil)" className="h-7 rounded-md border border-[#d9d6cf] bg-white flex items-center justify-center hover:border-black disabled:opacity-30 disabled:cursor-not-allowed"><ChevronDown size={16} /></button>
                     </div>
-
-                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block font-bold uppercase tracking-widest text-[10px] mb-2 text-gray-500 group-hover:text-black transition-colors">La Pregunta</label>
-                        <textarea
-                          value={q.q}
-                          onChange={(e) => handleUpdateQuestion(qIndex, 'q', e.target.value)}
-                          rows="2"
-                          placeholder="Escribe la pregunta aquí..."
-                          className="w-full bg-white border-4 border-black px-4 py-3 text-base font-medium focus:outline-none focus:bg-[#ffe600]/10 resize-none transition-colors shadow-inner"
-                        />
+                    <label className="min-w-0 col-start-2 md:col-start-auto">
+                      <span className="sr-only">Respuesta de {q.points} puntos</span>
+                      <input
+                        type="text"
+                        value={q.a}
+                        onChange={(e) => handleUpdateQuestion(qIndex, 'a', e.target.value)}
+                        placeholder="Respuesta"
+                        className={`${field} font-semibold`}
+                      />
+                    </label>
+                    {q.check && (
+                      <div className="col-start-2 col-span-2 md:col-span-2 flex flex-wrap items-center gap-2 text-sm text-[#c2264d]">
+                        <AlertTriangle size={14} className="shrink-0" />
+                        <span className="flex-1 min-w-0">No encontramos esta respuesta en tu documento. Revísala.</span>
+                        <button onClick={() => handleClearCheck(qIndex)} className="text-[#1a1a1a] underline underline-offset-2">Ya la revisé</button>
                       </div>
-                      <div>
-                        <label className="block font-bold uppercase tracking-widest text-[10px] mb-2 text-gray-500 group-hover:text-black transition-colors">La Respuesta</label>
-                        <textarea
-                          value={q.a}
-                          onChange={(e) => handleUpdateQuestion(qIndex, 'a', e.target.value)}
-                          rows="2"
-                          placeholder="Escribe la respuesta correcta..."
-                          className="w-full bg-white border-4 border-black font-bold px-4 py-3 text-base focus:outline-none focus:bg-[#00ff66]/10 resize-none transition-colors shadow-inner text-black"
-                        />
-                      </div>
-                      {q.check && (
-                        <div className="md:col-span-2 flex flex-wrap items-center gap-3 text-sm font-bold text-[#ff3366]">
-                          <AlertTriangle size={16} className="shrink-0" />
-                          <span className="flex-1 min-w-0">No encontramos esta respuesta en tu documento. Revísala antes de jugar.</span>
-                          <button onClick={() => handleClearCheck(qIndex)} className="bg-white text-black border-2 border-black px-3 py-1 uppercase text-xs tracking-widest hover:bg-black hover:text-white">Ya la revisé</button>
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
           </div>
         </main>
-        <Footer />
 
         {showFreshBoardConfirm && (
-          <div className="fixed inset-0 bg-[#faf9f6]/90 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
-            <div ref={freshBoardConfirmRef} role="dialog" aria-modal="true" aria-label="Confirmar empezar de cero" className="bg-white border-4 border-black p-8 max-w-md w-full text-center shadow-[12px_12px_0px_0px_rgba(0,0,0,1)]">
-              <div className="mb-5 inline-block bg-[#ff3366] text-white border-4 border-black p-3 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-                <RotateCcw size={36} strokeWidth={2.5} />
-              </div>
-              <h2 className="text-2xl font-black uppercase tracking-tighter mb-3">¿Empezar un tablero nuevo?</h2>
-              <p className="text-gray-600 font-medium mb-3 text-sm leading-relaxed">
-                Esto borrará lo que tienes ahora en el editor y empezarás un tablero en blanco.
+          <div className="fixed inset-0 bg-black/30 z-[100] flex items-center justify-center p-4">
+            <div ref={freshBoardConfirmRef} role="dialog" aria-modal="true" aria-label="Confirmar empezar de cero" className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl">
+              <h2 className="text-xl font-semibold mb-2">¿Empezar un tablero nuevo?</h2>
+              <p className="text-[#5c5a54] mb-3 text-sm leading-relaxed">
+                Se borra lo que tienes ahora en el editor y empiezas con 4 temas en blanco.
               </p>
               {boardCode && (
-                <p className="text-gray-700 font-bold mb-6 text-xs bg-[#faf9f6] border-2 border-black p-3">
+                <p className="text-[#3d3b36] mb-4 text-sm bg-[#f6f5f1] rounded-lg p-3">
                   No te preocupes: tu tablero anterior <span className="font-mono uppercase">{boardCode}</span> sigue guardado en la nube. Lo abres con el link que te mandaste.
                 </p>
               )}
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowFreshBoardConfirm(false)}
-                  className="flex-1 bg-[#faf9f6] border-4 border-black hover:bg-white font-black py-3 uppercase tracking-wider text-sm transition-colors shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-y-[3px] hover:translate-x-[3px]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleConfirmFreshBoard}
-                  className="flex-1 bg-black text-white border-4 border-black hover:bg-[#ff3366] hover:text-white font-black py-3 uppercase tracking-wider text-sm transition-colors shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-y-[3px] hover:translate-x-[3px]"
-                >
-                  Sí, empezar de cero
-                </button>
+              <div className="flex gap-2 justify-end mt-4">
+                <button onClick={() => setShowFreshBoardConfirm(false)} className="rounded-lg border border-[#d9d6cf] px-4 py-2 text-sm hover:bg-[#f6f5f1]">Cancelar</button>
+                <button onClick={handleConfirmFreshBoard} className="rounded-lg bg-black text-white px-4 py-2 text-sm font-semibold hover:bg-[#c2264d]">Sí, empezar de cero</button>
               </div>
             </div>
           </div>
