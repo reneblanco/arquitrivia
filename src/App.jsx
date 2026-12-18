@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "firebase/auth";
 import {
   getFirestore, collection, addDoc, doc, setDoc, getDoc, updateDoc, increment,
@@ -32,6 +33,16 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+// App Check: solo arquitrivia.com (y previews/localhost) pueden usar Firestore.
+// La llave de sitio de reCAPTCHA es pública por diseño (va en el navegador).
+const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_KEY || '6LePVkouAAAAAP5fWGPZhCSmhfar493h-XAKGCNH';
+if (RECAPTCHA_SITE_KEY && typeof window !== 'undefined') {
+  try {
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (err) {
+    console.warn('App Check no se pudo iniciar', err);
+  }
+}
 const auth = getAuth(app);
 const db = getFirestore(app);
 
