@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import { initializeApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "firebase/auth";
 import {
   getFirestore, collection, addDoc, doc, setDoc, getDoc, updateDoc, increment,
@@ -34,10 +34,10 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 // App Check: solo arquitrivia.com puede escribir en Firestore. Sin la llave (local/preview) no se activa.
-const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_KEY;
 if (RECAPTCHA_SITE_KEY && typeof window !== 'undefined') {
   try {
-    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
   } catch (err) {
     console.warn('App Check no se pudo iniciar', err);
   }
