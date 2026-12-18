@@ -244,6 +244,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname !== '/generate' || request.method !== 'POST') return json({ error: 'No encontrado' }, 404, cors);
     if (!cors) return json({ error: 'Origen no permitido' }, 403);
+    if (env.LIMITE_IP) {
+      const ip = request.headers.get('CF-Connecting-IP') || 'sin-ip';
+      const { success } = await env.LIMITE_IP.limit({ key: ip });
+      if (!success) return json({ error: 'Vas muy rápido. Espera un minuto y vuelve a subir tu cuestionario.' }, 429, cors);
+    }
     try {
       return await handleGenerate(request, env, cors);
     } catch (err) {
