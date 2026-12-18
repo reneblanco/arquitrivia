@@ -6,7 +6,7 @@ import { FAQ } from './faq.js';
 import {
   Play, RotateCcw, Plus, Trash2, Check, X, AlertTriangle,
   ChevronRight, Settings, ArrowLeft, Lightbulb, MonitorPlay,
-  Trophy, ArrowUpRight, Info, Landmark, Mail,
+  Trophy, Info, Landmark, Mail,
   MessageSquareHeart, Star, Camera, Share2, Twitter, Facebook,
   Link, MessageCircle, Cloud, Loader2, FileUp, ChevronUp, ChevronDown
 } from 'lucide-react';
@@ -292,7 +292,7 @@ function WorkFooter() {
   return (
     <footer className="border-t border-[#e6e4df] bg-white shrink-0 mt-auto">
       <div className="max-w-6xl mx-auto px-4 md:px-8 py-5 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm text-[#8a877f]">
-        <span>© {new Date().getFullYear()} arquitrivia · Hecho en 🇲🇽 por <a href="https://reneblanco.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-black">reneblanco</a></span>
+        <span>© {new Date().getFullYear()} arquitrivia · Hecho en 🇲🇽</span>
         <div className="flex gap-4">
           <button onClick={() => go('about')} className="hover:text-black underline">Acerca</button>
           <button onClick={() => go('privacy')} className="hover:text-black underline">Privacidad</button>
@@ -332,7 +332,7 @@ function Footer() {
       <div className="flex flex-wrap gap-4 items-center">
         <button onClick={() => setGameState('privacy')} className="hover:text-black transition-colors underline">Privacidad</button>
         <button onClick={() => setGameState('terms')} className="hover:text-black transition-colors underline">Términos</button>
-        <span>Made with ❤️ in 🇲🇽 by <a href="https://reneblanco.com" target="_blank" rel="noopener noreferrer" className="text-black hover:text-[#ffe600] transition-colors underline font-black">reneblanco</a></span>
+        <span>Hecho con ❤️ en 🇲🇽</span>
       </div>
     </div>
   </footer>
@@ -1855,18 +1855,10 @@ function App() {
 
             <div className="flex flex-col sm:flex-row gap-4">
               <a
-                href="https://reneblanco.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-black text-white hover:bg-[#ff3366] font-black text-xl px-10 py-5 border-4 border-black transition-all shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] flex items-center justify-center gap-3 uppercase tracking-wide"
-              >
-                Visitar Portafolio <ArrowUpRight size={24} strokeWidth={3} />
-              </a>
-              <a
                 href="mailto:hola@arquitrivia.com"
                 className="bg-[#faf9f6] text-black hover:bg-[#00ff66] font-black text-xl px-10 py-5 border-4 border-black transition-all shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] flex items-center justify-center gap-3 uppercase tracking-wide"
               >
-                <Mail size={24} strokeWidth={3} /> Email Me
+                <Mail size={24} strokeWidth={3} /> Escríbenos
               </a>
             </div>
           </div>
