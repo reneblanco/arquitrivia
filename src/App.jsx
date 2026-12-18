@@ -382,6 +382,12 @@ function App() {
   // Quick play & Timer
   const [timeLeft, setTimeLeft] = useState(20);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
+  // Si el reloj llega a cero sin respuesta: { name, points } del equipo que perdió los puntos.
+  const [timeoutInfo, setTimeoutInfo] = useState(null);
+  const timeoutHandlerRef = useRef(null);
+  // Cómo terminó la partida: 'manual' (botón Terminar) o 'completo' (sin casillas).
+  const [endReason, setEndReason] = useState('manual');
+  const [reviewSent, setReviewSent] = useState(false);
 
   // Editor y Cloud
   const [editingCategories, setEditingCategories] = useState([]);
@@ -624,6 +630,7 @@ function App() {
     const handleEscape = (e) => {
       if (e.key !== 'Escape') return;
       if (activeQuestion) {
+        if (timeoutInfo) return; // ya se restaron los puntos: hay que darle Continuar
         setActiveQuestion(null);
         setShowAnswer(false);
         setIsTimerRunning(false);
@@ -639,7 +646,7 @@ function App() {
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [activeQuestion, showCommentModal, showRulesModal, showResetConfirm, showFreshBoardConfirm]);
+  }, [activeQuestion, timeoutInfo, showCommentModal, showRulesModal, showResetConfirm, showFreshBoardConfirm]);
 
   // --- LOCAL STORAGE LOGIC ---
   // Cuando alguien entra a arquitrivia.com SIEMPRE arranca en el landing.
@@ -657,7 +664,10 @@ function App() {
     if (!isTimerRunning || timeLeft <= 0) return;
     const timer = setTimeout(() => {
       setTimeLeft(timeLeft - 1);
-      if (timeLeft - 1 === 0) setIsTimerRunning(false);
+      if (timeLeft - 1 === 0) {
+        setIsTimerRunning(false);
+        timeoutHandlerRef.current?.();
+      }
     }, 1000);
     return () => clearTimeout(timer);
   }, [isTimerRunning, timeLeft]);
@@ -691,8 +701,11 @@ function App() {
     setGameState('setup');
   };
 
-  const handleStartGame = async () => {
+  // skipRules: "Jugar de nuevo" entra directo al tablero, sin la pantalla de reglas.
+  const startGame = async (skipRules = false) => {
     if (teams.length === 0) return;
+    setReviewSent(false);
+    setTimeoutInfo(null);
     const cleanTeams = teams.map((t, i) => ({ ...t, name: t.name.trim() || `${PARTICIPANT_LABEL[teamMode]} ${i + 1}`, score: 0 }));
     setTeams(cleanTeams);
     setTurnIndex(0);
@@ -704,7 +717,7 @@ function App() {
       const board = PRELOADED_BOARDS.find(b => b.id === selectedBoardId);
       if (board) setCategories(JSON.parse(JSON.stringify(board.categories)));
     }
-    setGameState('howToPlay');
+    setGameState(skipRules ? 'playing' : 'howToPlay');
 
     if (user) {
       try {
@@ -721,9 +734,16 @@ function App() {
     }
   };
 
-  const handleFinishGameInitiate = () => {
-    track('game_finished', { board: selectedBoardId, mode: teamMode, participants: teams.length });
+  const handleStartGame = () => startGame(false);
+
+  const handleFinishGameInitiate = (reason = 'manual') => {
+    const ending = reason === 'completo' ? 'completo' : 'manual';
+    track('game_finished', { board: selectedBoardId, mode: teamMode, participants: teams.length, ending });
+    setEndReason(ending);
     setShowResetConfirm(false);
+    setActiveQuestion(null);
+    setShowAnswer(false);
+    setTimeoutInfo(null);
     setGameState('postgame');
     setIsTimerRunning(false);
   };
@@ -732,6 +752,7 @@ function App() {
     if (categories[catIndex].questions[qIndex].answered) return;
     setActiveQuestion({ catIndex, qIndex, ...categories[catIndex].questions[qIndex] });
     setShowAnswer(false);
+    setTimeoutInfo(null);
     setTimeLeft(20);
     setIsTimerRunning(true);
   };
@@ -756,6 +777,30 @@ function App() {
     setCategories(newCategories);
     setActiveQuestion(null);
     setShowAnswer(false);
+    setTimeoutInfo(null);
+    // Sin casillas libres: la partida termina sola y se ven los resultados.
+    if (newCategories.every(c => c.questions.every(q => q.answered))) {
+      handleFinishGameInitiate('completo');
+    }
+  };
+
+  // Tiempo agotado sin respuesta = falló: resta al equipo en turno, revela la respuesta y pasa el turno.
+  const handleTimeout = () => {
+    if (!activeQuestion || showAnswer || !currentTeam) return;
+    const points = activeQuestion.points;
+    setTeams(ts => ts.map(t => t.id === currentTeam.id ? { ...t, score: t.score - points } : t));
+    setTimeoutInfo({ name: currentTeam.name, points });
+    setTurnIndex((i) => (i + 1) % Math.max(teams.length, 1));
+    setShowAnswer(true);
+    track('question_scored', { points, correct: false, timeout: true });
+  };
+  useEffect(() => { timeoutHandlerRef.current = handleTimeout; });
+
+  const handlePostgameAction = (action) => {
+    track('postgame_action', { action, board: selectedBoardId });
+    if (action === 'jugar_de_nuevo') startGame(true);
+    else if (action === 'otro_tablero') { setTeams(teams.map(t => ({ ...t, score: 0 }))); setGameState('chooseBoard'); }
+    else if (action === 'crear_tablero') { setTeams(teams.map(t => ({ ...t, score: 0 }))); handleEnterEditor(); }
   };
 
   // --- FIREBASE: GUARDAR TABLERO ---
@@ -1094,7 +1139,7 @@ function App() {
       showToast('success', "¡Gracias por tu comentario! Está pendiente de revisión y aparecerá publicado en breve.");
 
       if (gameState === 'postgame') {
-        handleFinalizeCleanupToHome();
+        setReviewSent(true);
       } else if (showCommentModal) {
         setShowCommentModal(false);
       }
@@ -2353,38 +2398,86 @@ function App() {
 
   // --- VISTA: POST-PARTIDA (LEAD GEN / FEEDBACK) ---
   if (gameState === 'postgame') {
+    const ranked = teams
+      .map((t, i) => ({ ...t, color: TEAM_COLORS[i % TEAM_COLORS.length] }))
+      .sort((a, b) => b.score - a.score);
+    const topScore = ranked.length ? ranked[0].score : 0;
+    const leaders = ranked.filter(t => t.score === topScore);
+    const isTie = ranked.length > 1 && leaders.length > 1;
+    const winner = leaders[0];
+    const actionBtn = 'border-4 border-black px-6 py-5 font-black uppercase tracking-wide text-xl md:text-2xl flex items-center justify-center gap-3 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all';
     return (
-      <div className="min-h-screen bg-[#00d0ff] text-black font-sans selection:bg-black selection:text-white relative flex flex-col overflow-x-hidden">
+      <div className="min-h-screen bg-[#faf9f6] text-black font-sans selection:bg-black selection:text-white relative flex flex-col overflow-x-hidden">
         {renderToast()}
-        <div className="absolute inset-0 z-0 pointer-events-none opacity-10" style={{
+        <div className="absolute inset-0 z-0 pointer-events-none opacity-15" style={{
           backgroundImage: 'linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)',
-          backgroundSize: '40px 40px'
+          backgroundSize: '40px 40px',
+          maskImage: 'linear-gradient(to bottom, white, transparent 70%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, white, transparent 70%)'
         }}></div>
-        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex justify-between items-center sticky top-0 shadow-[0px_4px_0px_0px_rgba(0,0,0,1)] shrink-0">
+        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex justify-between items-center sticky top-0 shrink-0">
           <button onClick={handleFinalizeCleanupToHome} className="flex items-center gap-2 font-bold uppercase hover:underline">
             <ArrowLeft size={20} /> Salir al inicio
           </button>
           <Logo className="text-xl" />
         </header>
+        <main className="relative z-10 max-w-6xl mx-auto px-6 py-10 md:py-14 flex-1 w-full flex flex-col gap-10">
+          {ranked.length > 0 && (
+            <section aria-label="Resultados">
+              <div className="inline-block bg-black text-[#ffe600] border-4 border-black px-4 py-2 font-black text-sm md:text-base uppercase tracking-widest mb-6 -rotate-1">
+                {endReason === 'completo' ? 'Se acabaron las casillas' : 'Partida terminada'}
+              </div>
+              <h1 className="font-black uppercase tracking-tighter leading-[0.9] text-6xl md:text-8xl lg:text-9xl break-words">
+                {isTie ? '¡Empate!' : `¡Gana ${winner.name}!`}
+              </h1>
+              <p className="mt-4 font-black uppercase tracking-tight text-2xl md:text-4xl">
+                {isTie ? `${leaders.map(t => t.name).join(' y ')} con ${topScore} puntos` : `${topScore} puntos`}
+              </p>
 
-        <main className="relative z-10 max-w-4xl mx-auto px-6 py-12 md:py-20 flex-1 w-full">
-          <div className="bg-white border-4 border-black p-8 md:p-12 shadow-[16px_16px_0px_0px_rgba(0,0,0,1)] relative overflow-hidden">
+              <ol className="mt-10 flex flex-col gap-4">
+                {ranked.map((t) => {
+                  const pos = ranked.findIndex(r => r.score === t.score) + 1;
+                  const lead = t.score === topScore;
+                  return (
+                    <li key={t.id} className={`flex items-center gap-4 md:gap-6 border-4 border-black px-4 md:px-6 py-3 md:py-4 ${lead ? 'bg-[#ffe600] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]' : 'bg-white'}`}>
+                      <span className="font-black text-3xl md:text-5xl w-12 md:w-16 tabular-nums">{pos}°</span>
+                      <span className="w-8 h-8 md:w-10 md:h-10 shrink-0 border-4 border-black" style={{ backgroundColor: t.color }}></span>
+                      <span className="flex-1 min-w-0 font-black uppercase tracking-tight text-2xl md:text-4xl truncate">{t.name}</span>
+                      <span className={`font-black tabular-nums tracking-tighter text-4xl md:text-6xl ${t.score < 0 ? 'text-[#ff3366]' : ''}`}>{t.score}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
 
-            <div className="absolute top-10 right-10 opacity-10 pointer-events-none">
-              <MessageSquareHeart size={200} />
-            </div>
-            <div className="inline-block bg-[#ffe600] border-4 border-black px-4 py-2 font-black text-sm uppercase tracking-widest mb-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] -rotate-2">
-              Sesión Finalizada
-            </div>
+          <section aria-label="¿Qué sigue?" className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {ranked.length > 0 && (
+              <button onClick={() => handlePostgameAction('jugar_de_nuevo')} className={`${actionBtn} bg-[#ffe600] text-black`}>
+                <RotateCcw size={26} strokeWidth={3} /> Jugar de nuevo
+              </button>
+            )}
+            <button onClick={() => handlePostgameAction('otro_tablero')} className={`${actionBtn} bg-white text-black`}>
+              <Play size={24} strokeWidth={3} fill="currentColor" /> Otro tablero
+            </button>
+            <button onClick={() => handlePostgameAction('crear_tablero')} className={`${actionBtn} bg-[#00d0ff] text-black`}>
+              <Settings size={24} strokeWidth={3} /> Crea tu tablero
+            </button>
+          </section>
 
-            <h1 className="text-4xl md:text-6xl font-black tracking-tighter leading-tight mb-4 uppercase relative z-10">
-              Hiciste de esta clase algo inolvidable.
-            </h1>
-
-            <p className="text-lg md:text-xl font-bold text-gray-700 mb-10 relative z-10">
-              arquitrivia es una herramienta 100% gratuita. Ayúdanos a expandir nuestra comunidad educativa dejando una breve reseña sobre cómo funcionó la dinámica con tus alumnos.
+          <div className="bg-white border-4 border-black p-8 md:p-12 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] relative overflow-hidden">
+            {reviewSent ? (
+              <div className="text-center py-6">
+                <MessageSquareHeart size={56} className="mx-auto mb-4" />
+                <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tighter">¡Gracias por tu opinión!</h2>
+                <p className="mt-3 text-lg font-bold text-gray-700">La revisamos y en breve aparece en la página.</p>
+              </div>
+            ) : (
+            <>
+            <h2 className="text-3xl md:text-4xl font-black tracking-tighter leading-tight mb-3 uppercase relative z-10">¿Cómo te fue hoy?</h2>
+            <p className="text-lg font-bold text-gray-700 mb-8 relative z-10">
+              arquitrivia es 100% gratis. Una reseña corta nos ayuda a que más maestros lo conozcan. Es opcional.
             </p>
-
             <form onSubmit={handleSubmitComment} className="bg-[#faf9f6] border-4 border-black p-6 md:p-8 relative z-10 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
               <h3 className="font-black uppercase tracking-widest mb-6 border-b-4 border-black pb-4">Evalúa tu experiencia:</h3>
 
@@ -2501,10 +2594,12 @@ function App() {
                   className="w-full bg-black text-white hover:bg-[#ffe600] hover:text-black font-black text-xl py-5 border-4 border-black transition-all flex justify-center items-center gap-3 uppercase tracking-wide shadow-[6px_6px_0px_0px_rgba(0,0,0,0.3)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] mt-4 disabled:bg-gray-400"
                 >
                   {isSubmittingComment ? <Loader2 className="animate-spin" /> : <MessageSquareHeart size={24} />}
-                  {isSubmittingComment ? "Publicando..." : "Publicar evaluación y finalizar"}
+                  {isSubmittingComment ? "Publicando..." : "Publicar reseña"}
                 </button>
               </div>
             </form>
+            </>
+            )}
           </div>
         </main>
         <Footer />
@@ -2711,11 +2806,30 @@ function App() {
                 </>
               ) : (
                 <div className="animate-in fade-in slide-in-from-bottom-8 duration-300">
+                  {timeoutInfo && (
+                    <div className="text-[#ff3366] font-black text-4xl md:text-6xl uppercase tracking-tighter mb-6">
+                      ¡Tiempo agotado!
+                    </div>
+                  )}
                   <div className="mb-16 border-t-4 border-black pt-10">
                     <span className="block text-gray-500 font-bold text-sm uppercase tracking-widest mb-4">Respuesta Oficial</span>
                     <span className="text-black font-black text-5xl md:text-7xl tracking-tighter leading-none uppercase bg-[#ffe600] px-4 py-2 inline-block border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] break-words max-w-full">{activeQuestion.a}</span>
                   </div>
 
+                  {timeoutInfo ? (
+                  <div className="bg-[#faf9f6] border-4 border-black p-8 max-w-3xl mx-auto shadow-inner">
+                    <p className="text-black font-black uppercase tracking-tight text-2xl md:text-4xl mb-8">
+                      {timeoutInfo.name} <span className="text-[#ff3366]">−{timeoutInfo.points}</span>
+                    </p>
+                    <button
+                      onClick={markQuestionAnswered}
+                      autoFocus
+                      className="bg-black text-white hover:bg-[#ffe600] hover:text-black border-4 border-black font-black text-2xl px-12 py-6 uppercase tracking-widest shadow-[8px_8px_0px_0px_rgba(255,230,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all"
+                    >
+                      Continuar
+                    </button>
+                  </div>
+                  ) : (
                   <div className="bg-[#faf9f6] border-4 border-black p-8 max-w-5xl mx-auto shadow-inner">
                     <h3 className="text-black font-black mb-6 uppercase tracking-widest text-lg">Contestó: {currentTeam?.name}</h3>
                     {currentTeam && (
@@ -2746,6 +2860,7 @@ function App() {
                       Anular pregunta (sin puntos, mismo turno)
                     </button>
                   </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2826,7 +2941,7 @@ function App() {
                 Cancelar
               </button>
               <button
-                onClick={handleFinishGameInitiate}
+                onClick={() => handleFinishGameInitiate('manual')}
                 className="flex-1 bg-black text-white border-4 border-black hover:bg-[#ff3366] hover:text-white font-black py-4 uppercase tracking-wider transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-y-[4px] hover:translate-x-[4px]"
               >
                 Sí, Terminar
