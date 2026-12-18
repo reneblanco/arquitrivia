@@ -194,6 +194,26 @@ function track(event, props) {
 }
 getPosthog();
 
+// UTMs: se guardan al aterrizar para atribuir registros a una campaña.
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
+function captureUtms() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const found = {};
+    UTM_KEYS.forEach((k) => { const v = params.get(k); if (v) found[k] = v.slice(0, 100); });
+    if (Object.keys(found).length) sessionStorage.setItem('arquitrivia-utm', JSON.stringify(found));
+  } catch { /* sin storage */ }
+}
+function getUtms() {
+  try { return JSON.parse(sessionStorage.getItem('arquitrivia-utm') || '{}'); } catch { return {}; }
+}
+if (typeof window !== 'undefined') captureUtms();
+
+// Captura opcional de datos: 'done' o 'dismissed' en este navegador = no volver a mostrar.
+const LEAD_KEY = 'arquitrivia-datos';
+const readLeadState = () => { try { return localStorage.getItem(LEAD_KEY); } catch { return null; } };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // Nombres por defecto según el modo de juego
 const PARTICIPANT_LABEL = { equipos: 'Equipo', personas: 'Jugador' };
 const isDefaultName = (name) => /^(Equipo|Jugador) \d+$/.test(name);
@@ -397,6 +417,11 @@ function App() {
   const [aiError, setAiError] = useState('');
   // Aviso de revisión tras generar con IA: { unchecked } o null.
   const [aiReview, setAiReview] = useState(null);
+  // Captura opcional (pantalla de tablero guardado)
+  const [leadState, setLeadState] = useState(readLeadState);
+  const [leadForm, setLeadForm] = useState({ name: '', email: '', school: '' });
+  const [leadSending, setLeadSending] = useState(false);
+  const [leadError, setLeadError] = useState('');
 
   // Comentarios / Guestbook
   const [comments, setComments] = useState([]);
@@ -1110,6 +1135,43 @@ function App() {
     navigator.clipboard.writeText("https://arquitrivia.com");
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 3000);
+  };
+
+  const rememberLead = (state) => {
+    setLeadState(state);
+    try { localStorage.setItem(LEAD_KEY, state); } catch { /* sin storage */ }
+  };
+
+  const handleSubmitLead = async (e) => {
+    e.preventDefault();
+    const name = leadForm.name.trim();
+    const email = leadForm.email.trim().toLowerCase();
+    const school = leadForm.school.trim();
+    if (!name || !school || !EMAIL_RE.test(email)) {
+      setLeadError('Revisa que estén tu nombre, tu escuela y un correo válido.');
+      return;
+    }
+    setLeadSending(true);
+    setLeadError('');
+    try {
+      await addDoc(collection(db, 'leads'), {
+        name: name.slice(0, 100),
+        email: email.slice(0, 200),
+        school: school.slice(0, 150),
+        origin: 'saved',
+        createdBoard: true,
+        boardCode: boardCode || '',
+        utm: getUtms(),
+        createdAt: serverTimestamp(),
+      });
+      track('datos_dejados', { origin: 'saved', ...getUtms() });
+      rememberLead('done');
+    } catch (err) {
+      console.error('Error guardando datos:', err);
+      setLeadError('No se pudo enviar. Revisa tu conexión e intenta otra vez.');
+    } finally {
+      setLeadSending(false);
+    }
   };
 
   const handleFinalizeCleanupToHome = () => {
@@ -1832,12 +1894,12 @@ function App() {
               Política de Privacidad
             </div>
             <h1 className="text-2xl md:text-3xl font-black tracking-tighter mb-2 uppercase">Cómo manejamos tus datos</h1>
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-8">Última actualización: mayo de 2026</p>
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-8">Última actualización: diciembre de 2026</p>
 
             <div className="space-y-6 text-gray-800 font-medium leading-relaxed text-sm md:text-base">
               <section>
                 <h2 className="text-lg md:text-xl font-black uppercase mb-2">Resumen rápido</h2>
-                <p>arquitrivia es una herramienta gratuita para jugar trivia en clase. No vendemos tus datos, no enviamos publicidad, no usamos tracking de terceros más allá del estrictamente necesario para que la plataforma funcione. Si quieres detalle, sigue leyendo.</p>
+                <p>arquitrivia es una herramienta gratuita para jugar trivia en clase. Jugar y crear tableros no pide registro ni datos personales. Solo si tú quieres, puedes dejarnos tu nombre, correo y escuela para recibir avisos. No vendemos tus datos. Si quieres detalle, sigue leyendo.</p>
               </section>
 
               <section>
@@ -1846,6 +1908,7 @@ function App() {
                   <li><strong>Identificador anónimo de sesión.</strong> Cuando entras a arquitrivia, Firebase te asigna un ID anónimo aleatorio. No tiene tu nombre, tu correo ni nada identificable. Solo sirve para que puedas guardar tableros y postear comentarios.</li>
                   <li><strong>Tableros que creas.</strong> Si guardas un tablero en la nube, almacenamos su contenido (categorías, preguntas, respuestas) junto con el identificador de su link.</li>
                   <li><strong>Comentarios y testimonios.</strong> Si dejas un comentario, guardamos el nombre que escribes, tu rol, institución (si la diste), texto y la imagen opcional que subiste.</li>
+                  <li><strong>Datos que tú decides dejar (opcional).</strong> Al guardar un tablero te ofrecemos recibir avisos. Si aceptas, guardamos tu nombre, correo y escuela, la fecha, desde qué pantalla los dejaste, si creaste un tablero y, si llegaste desde un anuncio o enlace de campaña, los datos de esa campaña (utm). Si no los dejas, todo funciona igual.</li>
                   <li><strong>Estadísticas anónimas de uso.</strong> Contamos cuántas partidas se han jugado y medimos de forma anónima cómo se usa el sitio (qué pantallas se visitan, qué botones se usan y grabaciones anónimas de la sesión, con lo que escribes oculto). Sirve solo para mejorar arquitrivia y no está ligado a tu nombre ni a tu correo.</li>
                 </ul>
               </section>
@@ -1853,12 +1916,17 @@ function App() {
               <section>
                 <h2 className="text-lg md:text-xl font-black uppercase mb-2">Qué NO recolectamos</h2>
                 <ul className="list-disc list-inside space-y-2">
-                  <li>Tu correo electrónico</li>
-                  <li>Tu nombre real (a menos que lo escribas tú al postear comentario)</li>
+                  <li>Tu correo electrónico, salvo que tú decidas dejarlo para recibir avisos</li>
+                  <li>Tu nombre real, salvo que lo escribas tú en un comentario o para recibir avisos</li>
                   <li>Tu ubicación precisa (solo un país o ciudad aproximados, para estadísticas)</li>
                   <li>Información de pago (no cobramos)</li>
                   <li>Tu actividad fuera de arquitrivia.com</li>
                 </ul>
+              </section>
+
+              <section>
+                <h2 className="text-lg md:text-xl font-black uppercase mb-2">Para qué usamos tus datos de contacto</h2>
+                <p>Solo para mandarte avisos de arquitrivia: tableros nuevos, la plantilla para armar los tuyos y novedades de la plataforma. No los vendemos, no los rentamos y no los compartimos con nadie. Cada aviso trae cómo dejar de recibirlos.</p>
               </section>
 
               <section>
@@ -1879,12 +1947,12 @@ function App() {
 
               <section>
                 <h2 className="text-lg md:text-xl font-black uppercase mb-2">Tus derechos</h2>
-                <p>Si quieres que borremos un comentario que dejaste o un tablero que creaste, escríbenos a <a href="mailto:hola@arquitrivia.com" className="text-black underline hover:text-[#ff3366]">hola@arquitrivia.com</a> con suficiente detalle para identificarlo (nombre que usaste, fecha aproximada, código del tablero). Lo borramos sin pedir más explicaciones.</p>
+                <p>Puedes pedir en cualquier momento acceder a tus datos, corregirlos, que los borremos o que dejemos de usarlos (derechos ARCO). También si quieres que borremos un comentario que dejaste o un tablero que creaste. Escríbenos a <a href="mailto:hola@arquitrivia.com" className="text-black underline hover:text-[#ff3366]">hola@arquitrivia.com</a> con suficiente detalle para identificarlo (nombre que usaste, fecha aproximada, código del tablero). Lo borramos sin pedir más explicaciones.</p>
               </section>
 
               <section>
                 <h2 className="text-lg md:text-xl font-black uppercase mb-2">Contacto</h2>
-                <p>arquitrivia es operada por un equipo de estudiantes de arquitectura. Para cualquier duda sobre privacidad, escribe a <a href="mailto:hola@arquitrivia.com" className="text-black underline hover:text-[#ff3366]">hola@arquitrivia.com</a>.</p>
+                <p>El responsable de tus datos es <strong>Basicgram Creative Studio</strong>, que opera arquitrivia. Para cualquier duda sobre privacidad, escribe a <a href="mailto:hola@arquitrivia.com" className="text-black underline hover:text-[#ff3366]">hola@arquitrivia.com</a>.</p>
               </section>
             </div>
           </div>
@@ -2324,6 +2392,46 @@ function App() {
                   {editLinkJustCopied ? <><Check size={16} className="text-[#1f8a4c]" /> ¡Copiado!</> : <><Link size={16} /> Copiar link de edición</>}
                 </button>
               </div>
+            </section>
+          )}
+
+          {leadState !== 'dismissed' && (
+            <section className="bg-[#fffbe0] rounded-xl border border-[#f0dc5a] p-5 md:p-6" aria-label="Avisos de arquitrivia (opcional)">
+              {leadState === 'done' ? (
+                <p className="text-sm text-[#3d3b36] flex items-center gap-2"><Check size={16} className="text-[#1f8a4c]" /> Listo, te avisamos cuando haya novedades. Gracias.</p>
+              ) : (
+                <form onSubmit={handleSubmitLead} className="flex flex-col gap-3">
+                  <div>
+                    <h2 className="text-base font-bold">¿Te avisamos cuando haya tableros nuevos?</h2>
+                    <p className="text-sm text-[#5c5a54] mt-1">Te mandamos novedades y la plantilla de Word para armar tus tableros. Es opcional: jugar nunca pide registro.</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {[['name', 'Nombre', 'text', 'name'], ['email', 'Correo', 'email', 'email'], ['school', 'Escuela', 'text', 'organization']].map(([key, label, type, ac]) => (
+                      <label key={key} className="flex flex-col gap-1 text-xs font-semibold text-[#5c5a54]">
+                        {label}
+                        <input
+                          type={type}
+                          autoComplete={ac}
+                          value={leadForm[key]}
+                          maxLength={key === 'email' ? 200 : 150}
+                          onChange={(e) => setLeadForm({ ...leadForm, [key]: e.target.value })}
+                          className="rounded-lg border border-[#d9d6cf] bg-white px-3 py-2 text-sm font-normal text-[#1a1a1a] focus:outline-none focus:border-black"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-[#8a877f]">Solo los usamos para avisos de arquitrivia. No los vendemos ni los compartimos, y puedes pedir que los borremos cuando quieras. <a href="/privacy" onClick={(e) => { e.preventDefault(); setGameState('privacy'); }} className="underline hover:text-black">Aviso de privacidad</a>.</p>
+                  {leadError && <p className="text-sm text-[#c8234f]">{leadError}</p>}
+                  <div className="flex flex-wrap gap-3">
+                    <button type="submit" disabled={leadSending} className="rounded-lg bg-black text-white px-4 py-2.5 text-sm font-semibold hover:bg-[#333] disabled:opacity-60 flex items-center gap-2">
+                      {leadSending && <Loader2 size={14} className="animate-spin" />} Avísenme
+                    </button>
+                    <button type="button" onClick={() => { rememberLead('dismissed'); track('datos_omitidos', { origin: 'saved' }); }} className="rounded-lg border border-[#d9d6cf] bg-white px-4 py-2.5 text-sm font-semibold hover:bg-[#f6f5f1]">
+                      Ahora no
+                    </button>
+                  </div>
+                </form>
+              )}
             </section>
           )}
 
