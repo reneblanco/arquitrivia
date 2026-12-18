@@ -48,6 +48,22 @@ service cloud.firestore {
                     && request.resource.data.key == get(/databases/$(database)/documents/boardKeys/$(request.resource.data.boardId)).data.key;
     }
 
+    // DATOS OPCIONALES (avisos): solo se pueden crear; nadie los lee desde la app.
+    match /leads/{leadId} {
+      allow read, update, delete: if false;
+      allow create: if request.auth != null
+                    && request.resource.data.keys().hasOnly(['name', 'email', 'school', 'origin', 'createdBoard', 'boardCode', 'utm', 'createdAt'])
+                    && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+                    && request.resource.data.email is string && request.resource.data.email.size() <= 200
+                    && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+                    && request.resource.data.school is string && request.resource.data.school.size() > 0 && request.resource.data.school.size() <= 150
+                    && request.resource.data.origin in ['saved', 'postgame']
+                    && request.resource.data.createdBoard is bool
+                    && request.resource.data.boardCode is string && request.resource.data.boardCode.size() <= 20
+                    && request.resource.data.utm is map && request.resource.data.utm.size() <= 4
+                    && request.resource.data.createdAt == request.time;
+    }
+
     // ESTADÍSTICAS: lectura pública, solo se puede incrementar de 1 en 1
     match /stats/global {
       allow read: if true;
