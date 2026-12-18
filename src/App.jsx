@@ -248,17 +248,38 @@ const Logo = ({ className = "", textColor = "text-black" }) => (
 function StepIndicator({ current }) {
   const steps = ['Tablero', 'Quiénes juegan', '¡A jugar!'];
   return (
-    <ol className="flex flex-wrap gap-2 text-xs md:text-sm font-black uppercase tracking-wide" aria-label="Pasos">
-      {steps.map((step, i) => (
-        <li
-          key={step}
-          aria-current={current === i + 1 ? 'step' : undefined}
-          className={current === i + 1 ? 'bg-black text-white px-3 py-2 border-4 border-black' : 'border-4 border-black px-3 py-2 text-gray-600'}
-        >
-          {i + 1} · {step}{current > i + 1 ? ' ✓' : ''}
-        </li>
-      ))}
+    <ol className="flex flex-wrap items-center gap-2 md:gap-3 text-sm" aria-label="Pasos">
+      {steps.map((step, i) => {
+        const state = current > i + 1 ? 'done' : current === i + 1 ? 'now' : 'next';
+        return (
+          <li key={step} aria-current={state === 'now' ? 'step' : undefined} className="flex items-center gap-2">
+            {i > 0 && <span className="w-4 md:w-8 h-px bg-[#d9d6cf]" aria-hidden="true" />}
+            <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
+              state === 'done' ? 'bg-black text-[#ffe600]' : state === 'now' ? 'bg-[#ffe600] text-black border-2 border-black' : 'bg-white text-[#8a877f] border border-[#d9d6cf]'
+            }`}>{state === 'done' ? <Check size={14} strokeWidth={3} /> : i + 1}</span>
+            <span className={`hidden sm:inline ${state === 'now' ? 'font-semibold text-black' : state === 'done' ? 'text-black' : 'text-[#8a877f]'}`}>{step}</span>
+          </li>
+        );
+      })}
     </ol>
+  );
+}
+
+// Pie sobrio para pantallas de trabajo (elegir tablero, equipos, guardado).
+function WorkFooter() {
+  const navigate = useNavigate();
+  const go = (st) => navigate(GAMESTATE_TO_ROUTE[st]);
+  return (
+    <footer className="border-t border-[#e6e4df] bg-white shrink-0 mt-auto">
+      <div className="max-w-6xl mx-auto px-4 md:px-8 py-5 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm text-[#8a877f]">
+        <span>© {new Date().getFullYear()} arquitrivia · Hecho en 🇲🇽 por <a href="https://reneblanco.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-black">reneblanco</a></span>
+        <div className="flex gap-4">
+          <button onClick={() => go('about')} className="hover:text-black underline">Acerca</button>
+          <button onClick={() => go('privacy')} className="hover:text-black underline">Privacidad</button>
+          <button onClick={() => go('terms')} className="hover:text-black underline">Términos</button>
+        </div>
+      </div>
+    </footer>
   );
 }
 
@@ -420,21 +441,20 @@ function App() {
 
   const renderToast = () => {
     if (!toast) return null;
-    const bgColor = toast.type === 'success' ? 'bg-[#00ff66]' : toast.type === 'error' ? 'bg-[#ff3366]' : 'bg-[#ffe600]';
-    const textColor = toast.type === 'error' ? 'text-white' : 'text-black';
-    const icon = toast.type === 'success' ? <Check size={20} strokeWidth={3} /> : toast.type === 'error' ? <AlertTriangle size={20} strokeWidth={3} /> : <Info size={20} strokeWidth={3} />;
+    const iconColor = toast.type === 'success' ? 'text-[#1f8a4c]' : toast.type === 'error' ? 'text-[#c2264d]' : 'text-[#8a6d00]';
+    const icon = toast.type === 'success' ? <Check size={18} strokeWidth={2.5} /> : toast.type === 'error' ? <AlertTriangle size={18} strokeWidth={2.5} /> : <Info size={18} strokeWidth={2.5} />;
     return (
       <div
         role="status"
         aria-live="polite"
         onClick={dismissToast}
-        className={`fixed top-4 left-1/2 -translate-x-1/2 z-[200] ${bgColor} ${textColor} border-4 border-black px-5 py-3 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] max-w-md w-[calc(100%-2rem)] cursor-pointer flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-200`}
+        className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] bg-white text-[#1a1a1a] border border-[#e6e4df] rounded-xl px-4 py-3 shadow-lg max-w-md w-[calc(100%-2rem)] cursor-pointer flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-200"
         title="Clic para cerrar"
       >
-        <div className="shrink-0 pt-0.5">{icon}</div>
-        <p className="font-bold text-sm md:text-base leading-snug flex-1">{toast.message}</p>
-        <button type="button" aria-label="Cerrar notificación" className="shrink-0 hover:scale-110 transition-transform">
-          <X size={18} strokeWidth={3} />
+        <div className={`shrink-0 pt-0.5 ${iconColor}`}>{icon}</div>
+        <p className="text-sm md:text-[15px] leading-snug flex-1">{toast.message}</p>
+        <button type="button" aria-label="Cerrar notificación" className="shrink-0 text-[#8a877f] hover:text-black">
+          <X size={16} />
         </button>
       </div>
     );
@@ -458,7 +478,7 @@ function App() {
 
   // --- DEEP LINK: /b/:code ---
   // Cuando alguien abre arquitrivia.com/b/ARQ-X7B2, cargamos ese tablero
-  // automáticamente y lo mandamos a /setup con todo precargado.
+  // automáticamente y lo mandamos a /equipos con todo precargado.
   useEffect(() => {
     const editLink = extractEditLink(location.pathname);
     if (!editLink || !user) return;
@@ -519,7 +539,7 @@ function App() {
           setSelectedBoardId('custom');
           track('board_link_opened');
           showToast('success', "Tablero cargado. Configura tu partida.");
-          navigate('/setup', { replace: true });
+          navigate('/equipos', { replace: true });
         } else {
           showToast('error', `No encontramos ese tablero. Revisa que el link esté completo.`);
           navigate('/', { replace: true });
@@ -1583,28 +1603,32 @@ function App() {
   if (gameState === 'chooseBoard' || gameState === 'topic') {
     const hasCustomBoard = Boolean(boardCode);
     return (
-      <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col relative overflow-x-hidden font-sans">
+      <div className="min-h-screen bg-[#f6f5f1] text-[#1a1a1a] flex flex-col font-sans">
         {renderToast()}
-        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex flex-wrap gap-4 justify-between items-center sticky top-0 shrink-0">
-          <button onClick={() => setGameState('landing')} className="flex items-center gap-2 font-black uppercase hover:underline">
-            <ArrowLeft size={20} /> Inicio
-          </button>
+        <header className="sticky top-0 z-50 bg-white border-b border-[#e6e4df] px-4 md:px-8 h-16 flex justify-between items-center gap-3 shrink-0">
+          <div className="flex items-center gap-4 md:gap-5 min-w-0">
+            <button onClick={() => setGameState('landing')} className="flex items-center gap-1.5 text-sm text-[#5c5a54] hover:text-black shrink-0">
+              <ArrowLeft size={16} /> Inicio
+            </button>
+            <span className="font-black text-xl tracking-tight hidden sm:inline">arquitrivia</span>
+          </div>
           <StepIndicator current={1} />
         </header>
-        <main className="relative z-10 max-w-7xl mx-auto px-6 py-10 md:py-14 w-full flex-1">
-          <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-3">¿Qué tablero jugamos?</h1>
-          <p className="text-lg md:text-xl font-bold text-gray-700 mb-10">Cada tablero de muestra trae 4 categorías y 20 preguntas. Toca uno para seguir.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+        <main className="max-w-6xl mx-auto px-4 md:px-8 py-8 md:py-12 w-full flex-1">
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight mb-2">¿Qué tablero jugamos?</h1>
+          <p className="text-base text-[#5c5a54] mb-8">Cada tablero trae 4 temas y 20 preguntas. Elige uno para seguir.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
             {hasCustomBoard && (
               <button
                 onClick={() => handleChooseBoard('custom')}
-                className="bg-black text-white border-4 border-black shadow-[6px_6px_0px_0px_rgba(255,230,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all flex flex-col text-left"
+                className="bg-white rounded-xl border-2 border-black hover:shadow-md transition-shadow flex flex-col text-left overflow-hidden"
               >
-                <div className="p-6 flex flex-col gap-2 flex-1">
-                  <span className="text-xs font-black uppercase tracking-widest text-[#ffe600]">Tu tablero</span>
-                  <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">Mi tablero personalizado</span>
-                  <span className="text-sm font-bold text-white/80">{customCategories.length} categorías · {customCategories.reduce((n, c) => n + c.questions.length, 0)} preguntas</span>
-                  <span className="mt-auto pt-4 text-sm font-black uppercase tracking-widest flex items-center gap-2">Jugar <ChevronRight size={16} strokeWidth={3} /></span>
+                <div className="h-2 bg-[#ffe600]"></div>
+                <div className="p-5 flex flex-col gap-1.5 flex-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#8a877f]">Tu tablero</span>
+                  <span className="text-lg font-bold leading-snug">Mi tablero personalizado</span>
+                  <span className="text-sm text-[#5c5a54]">{customCategories.length} temas · {customCategories.reduce((n, c) => n + c.questions.length, 0)} preguntas</span>
+                  <span className="mt-auto pt-3 text-sm font-semibold flex items-center gap-1">Jugar <ChevronRight size={16} /></span>
                 </div>
               </button>
             )}
@@ -1612,27 +1636,26 @@ function App() {
               <button
                 key={board.id}
                 onClick={() => handleChooseBoard(board.id)}
-                className="bg-white text-black border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all flex flex-col text-left"
+                className="bg-white rounded-xl border border-[#e6e4df] hover:border-black hover:shadow-md transition-all flex flex-col text-left overflow-hidden"
               >
-                <div className="h-6 border-b-4 border-black" style={{ backgroundColor: board.color }}></div>
-                <div className="p-6 flex flex-col gap-2 flex-1">
-                  <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">{board.title}</span>
-                  <span className="text-base font-bold text-gray-700">{board.description}</span>
-                  <span className="mt-auto pt-4 text-sm font-black uppercase tracking-widest flex items-center gap-2">{countQuestions(board)} preguntas <ChevronRight size={16} strokeWidth={3} /></span>
+                <div className="h-2" style={{ backgroundColor: board.color }}></div>
+                <div className="p-5 flex flex-col gap-1.5 flex-1">
+                  <span className="text-lg font-bold leading-snug">{board.title}</span>
+                  <span className="text-sm text-[#5c5a54]">{board.description}</span>
+                  <span className="mt-auto pt-3 text-sm font-semibold flex items-center gap-1">{countQuestions(board)} preguntas <ChevronRight size={16} /></span>
                 </div>
               </button>
             ))}
             <button
               onClick={() => { track('editor_opened', { from: 'choose_board' }); handleEnterEditor(); }}
-              className="border-4 border-dashed border-black bg-transparent hover:bg-white transition-colors p-6 flex flex-col justify-center gap-2 text-left min-h-[180px]"
+              className="rounded-xl border-2 border-dashed border-[#c9c6be] hover:border-black hover:bg-white transition-colors p-5 flex flex-col justify-center gap-1.5 text-left min-h-[150px]"
             >
-              <span className="text-2xl md:text-3xl font-black uppercase tracking-tighter leading-tight">Tu propio tablero</span>
-              <span className="text-base font-bold text-gray-700">Con las preguntas de tu materia.</span>
-              <span className="text-sm font-black uppercase tracking-widest flex items-center gap-2">Crear <ChevronRight size={16} strokeWidth={3} /></span>
+              <span className="text-lg font-bold leading-snug flex items-center gap-2"><Plus size={18} /> Tu propio tablero</span>
+              <span className="text-sm text-[#5c5a54]">Sube tu cuestionario o escribe tus preguntas.</span>
             </button>
           </div>
         </main>
-        <Footer />
+        <WorkFooter />
       </div>
     );
   }
@@ -1640,43 +1663,46 @@ function App() {
   // --- VISTA: EQUIPOS / JUGADORES ---
   if (gameState === 'setup') {
     const label = PARTICIPANT_LABEL[teamMode];
-    const selectedBoardTitle = selectedBoardId === 'custom'
-      ? 'Mi tablero personalizado'
-      : (PRELOADED_BOARDS.find(b => b.id === selectedBoardId)?.title || PRELOADED_BOARDS[0].title);
+    const selectedBoard = PRELOADED_BOARDS.find(b => b.id === selectedBoardId) || PRELOADED_BOARDS[0];
+    const selectedBoardTitle = selectedBoardId === 'custom' ? 'Mi tablero personalizado' : selectedBoard.title;
     const boardQuestions = selectedBoardId === 'custom'
       ? customCategories.reduce((n, c) => n + c.questions.length, 0)
-      : 25;
+      : countQuestions(selectedBoard);
+    const peopleWord = teamMode === 'equipos' ? (teams.length === 1 ? 'equipo' : 'equipos') : (teams.length === 1 ? 'jugador' : 'jugadores');
     return (
-      <div className="min-h-screen bg-[#faf9f6] text-black flex flex-col relative overflow-x-hidden font-sans">
+      <div className="min-h-screen bg-[#f6f5f1] text-[#1a1a1a] flex flex-col font-sans">
         {renderToast()}
-        <header className="relative z-10 border-b-4 border-black bg-white px-6 py-4 flex flex-wrap gap-4 justify-between items-center sticky top-0 shrink-0">
-          <button onClick={() => setGameState('chooseBoard')} className="flex items-center gap-2 font-black uppercase hover:underline">
-            <ArrowLeft size={20} /> Cambiar tablero
-          </button>
+        <header className="sticky top-0 z-50 bg-white border-b border-[#e6e4df] px-4 md:px-8 h-16 flex justify-between items-center gap-3 shrink-0">
+          <div className="flex items-center gap-4 md:gap-5 min-w-0">
+            <button onClick={() => setGameState('chooseBoard')} className="flex items-center gap-1.5 text-sm text-[#5c5a54] hover:text-black shrink-0">
+              <ArrowLeft size={16} /> Cambiar tablero
+            </button>
+            <span className="font-black text-xl tracking-tight hidden sm:inline">arquitrivia</span>
+          </div>
           <StepIndicator current={2} />
         </header>
-        <main className="relative z-10 max-w-7xl mx-auto px-6 py-10 md:py-14 w-full flex-1 flex flex-col lg:flex-row gap-12">
-          <div className="flex-1 flex flex-col gap-6 min-w-0">
+        <main className="max-w-6xl mx-auto px-4 md:px-8 py-8 md:py-12 w-full flex-1 flex flex-col lg:flex-row gap-8 lg:gap-10">
+          <div className="flex-1 flex flex-col gap-5 min-w-0">
             <div>
-              <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter leading-none mb-3">¿Quiénes juegan?</h1>
-              <p className="text-lg md:text-xl font-bold text-gray-700">Por equipos o uno contra uno. Cambia los nombres si quieres, o dale directo a jugar.</p>
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight mb-2">¿Quiénes juegan?</h1>
+              <p className="text-base text-[#5c5a54]">Por equipos o uno contra uno. Cambia los nombres si quieres, o dale directo a jugar.</p>
             </div>
-            <div role="group" aria-label="Modo de juego" className="flex self-start border-4 border-black shadow-[5px_5px_0px_0px_rgba(0,0,0,1)]">
-              {[['equipos', 'Por equipos'], ['personas', 'Por personas']].map(([mode, text], i) => (
+            <div role="group" aria-label="Modo de juego" className="inline-flex self-start bg-[#ebe9e3] rounded-lg p-1">
+              {[['equipos', 'Por equipos'], ['personas', 'Por personas']].map(([mode, text]) => (
                 <button
                   key={mode}
                   onClick={() => handleChangeTeamMode(mode)}
                   aria-pressed={teamMode === mode}
-                  className={`px-5 md:px-7 py-4 font-black uppercase tracking-wide text-base md:text-lg ${i === 0 ? 'border-r-4 border-black' : ''} ${teamMode === mode ? 'bg-black text-white' : 'bg-white text-black hover:bg-[#ffe600]'}`}
+                  className={`px-4 py-2 rounded-md text-sm font-semibold transition-colors ${teamMode === mode ? 'bg-white text-black shadow-sm' : 'text-[#5c5a54] hover:text-black'}`}
                 >
                   {text}
                 </button>
               ))}
             </div>
-            <ul className="flex flex-col gap-4">
+            <ul className="flex flex-col gap-3">
               {teams.map((t, index) => (
-                <li key={t.id} className="flex items-center gap-4 bg-white border-4 border-black shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] px-4 py-3">
-                  <span className="w-12 h-12 shrink-0 flex items-center justify-center border-4 border-black font-black text-xl" style={{ backgroundColor: TEAM_COLORS[index % TEAM_COLORS.length] }}>{index + 1}</span>
+                <li key={t.id} className="flex items-center gap-3 bg-white rounded-xl border border-[#e6e4df] px-3 py-2.5 focus-within:border-black">
+                  <span className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg border border-black font-bold" style={{ backgroundColor: TEAM_COLORS[index % TEAM_COLORS.length] }}>{index + 1}</span>
                   <label htmlFor={`team-${t.id}`} className="sr-only">Nombre de {label.toLowerCase()} {index + 1}</label>
                   <input
                     id={`team-${t.id}`}
@@ -1685,15 +1711,15 @@ function App() {
                     maxLength={40}
                     onChange={(e) => handleRenameTeam(t.id, e.target.value)}
                     onFocus={(e) => e.target.select()}
-                    className="flex-1 min-w-0 bg-transparent font-black text-xl md:text-2xl uppercase focus:outline-none focus:bg-[#ffe600]/30 px-2 py-1"
+                    className="flex-1 min-w-0 bg-transparent font-semibold text-lg focus:outline-none px-1 py-1"
                   />
                   <button
                     onClick={() => handleRemoveTeam(t.id)}
                     disabled={teams.length <= 1}
                     aria-label={`Quitar ${t.name}`}
-                    className="w-12 h-12 shrink-0 border-4 border-black bg-white hover:bg-[#ff3366] hover:text-white disabled:opacity-30 disabled:hover:bg-white disabled:hover:text-black flex items-center justify-center transition-colors"
+                    className="w-9 h-9 shrink-0 rounded-lg text-[#8a877f] hover:bg-[#fde8ee] hover:text-[#c8234f] disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#8a877f] flex items-center justify-center transition-colors"
                   >
-                    <X size={22} strokeWidth={3} />
+                    <X size={18} />
                   </button>
                 </li>
               ))}
@@ -1701,31 +1727,31 @@ function App() {
             {teams.length < 4 ? (
               <button
                 onClick={handleAddTeam}
-                className="self-start border-4 border-dashed border-black px-6 py-4 font-black uppercase tracking-wide hover:bg-white transition-colors flex items-center gap-2"
+                className="self-start rounded-lg border border-dashed border-[#c9c6be] hover:border-black hover:bg-white px-4 py-2.5 text-sm font-semibold transition-colors flex items-center gap-1.5"
               >
-                <Plus size={20} strokeWidth={3} /> Agregar {label.toLowerCase()} (máx. 4)
+                <Plus size={16} /> Agregar {label.toLowerCase()} (máx. 4)
               </button>
             ) : (
-              <p className="font-bold text-sm uppercase tracking-widest text-gray-600">Máximo 4. Con más, cada uno alcanza muy pocas preguntas.</p>
+              <p className="text-sm text-[#8a877f]">Máximo 4. Con más, cada uno alcanza muy pocas preguntas.</p>
             )}
           </div>
-          <aside className="w-full lg:w-[400px] shrink-0 flex flex-col gap-6">
-            <div className="bg-[#00ff66] border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] p-7 flex flex-col gap-3">
-              <span className="text-xs font-black uppercase tracking-widest">Vas a jugar</span>
-              <span className="text-3xl font-black uppercase tracking-tighter leading-none">{selectedBoardTitle}</span>
-              <span className="text-base font-bold">{boardQuestions} preguntas · {teams.length} {teamMode === 'equipos' ? (teams.length === 1 ? 'equipo' : 'equipos') : (teams.length === 1 ? 'jugador' : 'jugadores')} · 20 segundos por pregunta</span>
+          <aside className="w-full lg:w-[360px] shrink-0 flex flex-col gap-4">
+            <div className="bg-white rounded-xl border border-[#e6e4df] p-5 flex flex-col gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#8a877f]">Vas a jugar</span>
+              <span className="text-xl font-bold leading-snug">{selectedBoardTitle}</span>
+              <span className="text-sm text-[#5c5a54]">{boardQuestions} preguntas · {teams.length} {peopleWord} · 20 segundos por pregunta</span>
             </div>
             <button
               onClick={handleStartGame}
               disabled={teams.length === 0}
-              className="bg-black text-white border-4 border-black shadow-[8px_8px_0px_0px_rgba(255,230,0,1)] hover:shadow-none hover:translate-x-[8px] hover:translate-y-[8px] transition-all py-7 font-black text-3xl uppercase tracking-wide flex items-center justify-center gap-3"
+              className="bg-[#ffe600] text-black border border-black rounded-xl py-4 text-lg font-bold hover:bg-[#ffd900] disabled:opacity-60 flex items-center justify-center gap-2"
             >
-              ¡A jugar! <Play size={28} fill="currentColor" />
+              Empezar partida <Play size={18} fill="currentColor" />
             </button>
-            <p className="text-sm font-bold text-gray-600 leading-snug">Antes de la primera pregunta sale una pantalla corta con las reglas, para leerla con el grupo.</p>
+            <p className="text-sm text-[#8a877f] leading-snug">Antes de la primera pregunta sale una pantalla corta con las reglas, para leerla con el grupo.</p>
           </aside>
         </main>
-        <Footer />
+        <WorkFooter />
       </div>
     );
   }
@@ -2234,116 +2260,93 @@ function App() {
   if (gameState === 'editorSaved') {
     const shareUrl = `${window.location.origin}/b/${boardCode}`;
     const editUrl = `${window.location.origin}/e/${boardCode}/${editKey}`;
+    const softBtn = 'flex-1 rounded-lg border border-[#d9d6cf] bg-white hover:bg-[#f6f5f1] px-4 py-2.5 text-sm font-semibold flex items-center justify-center gap-2 transition-colors';
     return (
-      <div className="min-h-screen bg-[#00ff66] text-black font-sans relative flex flex-col overflow-x-hidden">
+      <div className="min-h-screen bg-[#f6f5f1] text-[#1a1a1a] flex flex-col font-sans">
         {renderToast()}
-        <div className="absolute inset-0 z-0 pointer-events-none opacity-10" style={{
-          backgroundImage: 'linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)',
-          backgroundSize: '40px 40px'
-        }}></div>
-
-        <header className="relative z-50 border-b-4 border-black bg-white px-6 py-4 flex justify-between items-center sticky top-0 shrink-0">
-          <button onClick={() => setGameState('setup')} className="flex items-center gap-2 font-bold uppercase hover:underline text-sm">
-            <ArrowLeft size={18} /> Volver a configurar partida
-          </button>
-          <Logo className="text-base" />
+        <header className="sticky top-0 z-50 bg-white border-b border-[#e6e4df] px-4 md:px-8 h-16 flex justify-between items-center gap-3 shrink-0">
+          <div className="flex items-center gap-4 md:gap-5 min-w-0">
+            <button onClick={() => setGameState('editor')} className="flex items-center gap-1.5 text-sm text-[#5c5a54] hover:text-black shrink-0">
+              <ArrowLeft size={16} /> Seguir editando
+            </button>
+            <span className="font-black text-xl tracking-tight hidden sm:inline">arquitrivia</span>
+          </div>
+          <span className="text-sm text-[#1f8a4c] flex items-center gap-1.5"><Check size={16} /> Guardado en la nube</span>
         </header>
 
-        <main className="relative z-10 max-w-3xl mx-auto px-6 py-12 md:py-16 flex-1 w-full">
-          <div className="bg-white border-4 border-black p-8 md:p-12 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)]">
-            <div className="inline-block bg-black text-[#00ff66] border-4 border-black px-4 py-2 font-black text-xs uppercase tracking-widest mb-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] -rotate-2">
-              ✓ Tablero guardado en la nube
-            </div>
-
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter mb-3 uppercase">¡Listo, tu tablero está vivo!</h1>
-            <p className="text-base md:text-lg font-bold text-gray-700 mb-8 leading-relaxed">
-              Abre este link en la compu del salón y tu tablero carga al instante, listo para jugar. Mándatelo a tu WhatsApp para tenerlo a la mano.
-            </p>
-
-            <div className="mb-8">
-              <label className="block font-black uppercase tracking-widest text-xs text-gray-500 mb-3">Link para jugar:</label>
-              <div className="bg-[#ffe600] border-4 border-black px-4 py-4 md:px-6 md:py-5 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
-                <span className="block font-mono font-bold text-sm md:text-base break-all mb-4">{shareUrl}</span>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <a
-                    href={whatsappUrl(`Mi tablero de arquitrivia para jugar en clase: ${shareUrl}`)}
-                    onClick={() => track('share', { channel: 'whatsapp', link: 'play' })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 bg-[#25D366] text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs md:text-sm flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]"
-                  >
-                    <MessageCircle size={18} /> Mándatelo por WhatsApp
-                  </a>
-                  <button
-                    onClick={handleCopyBoardCode}
-                    aria-label="Copiar link al portapapeles"
-                    className={`flex-1 ${codeJustCopied ? 'bg-[#00ff66] text-black' : 'bg-black text-white hover:bg-white hover:text-black'} border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs md:text-sm transition-colors flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#ff3366]`}
-                  >
-                    {codeJustCopied ? <><Check size={16} /> ¡Copiado!</> : <><Link size={16} /> Copiar link</>}
-                  </button>
-                </div>
-              </div>
-              <a
-                onClick={() => track('share', { channel: 'email', link: 'play' })}
-                href={mailtoUrl('Mi tablero de arquitrivia', `Este es el link de mi tablero para jugar en clase:\n${shareUrl}${editKey ? `\n\nLink PRIVADO para editarlo (no compartir):\n${editUrl}` : ''}`)}
-                className="mt-3 inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-black underline hover:text-[#ff3366]"
-              >
-                <Mail size={14} /> O mándatelo a tu correo
-              </a>
-            </div>
-
-            {editKey && (
-              <div className="mb-8 border-4 border-dashed border-black p-4 md:p-6 bg-[#faf9f6]">
-                <label className="block font-black uppercase tracking-widest text-xs text-gray-500 mb-2">Tu link privado para editar</label>
-                <p className="text-sm font-bold text-gray-700 mb-4">Con este link puedes corregir tus preguntas desde cualquier computadora o celular. No lo compartas: quien lo tenga puede cambiar tu tablero.</p>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <a
-                    href={whatsappUrl(`Link PRIVADO para editar mi tablero de arquitrivia (no compartir): ${editUrl}`)}
-                    onClick={() => track('share', { channel: 'whatsapp', link: 'edit' })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 bg-white text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all"
-                  >
-                    <MessageCircle size={16} /> Guardarlo en mi WhatsApp
-                  </a>
-                  <button
-                    onClick={handleCopyEditLink}
-                    className="flex-1 bg-white text-black border-4 border-black px-4 py-3 font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[3px] hover:translate-y-[3px] transition-all"
-                  >
-                    {editLinkJustCopied ? <><Check size={16} /> ¡Copiado!</> : <><Link size={16} /> Copiar link de edición</>}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="border-t-4 border-black pt-8">
-              <h2 className="font-black uppercase tracking-widest text-xs text-gray-500 mb-4">¿Y ahora?</h2>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  onClick={handlePlaySavedBoard}
-                  disabled={teams.length === 0}
-                  className={`flex-1 font-black text-base md:text-lg py-4 px-6 border-4 border-black transition-all flex justify-center items-center gap-2 uppercase tracking-wide ${
-                    teams.length === 0
-                      ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)]'
-                      : 'bg-[#00ff66] hover:bg-black text-black hover:text-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px]'
-                  }`}
-                >
-                  <Play size={20} fill="currentColor" /> Jugar este tablero ahora
-                </button>
-                <button
-                  onClick={() => setGameState('setup')}
-                  className="flex-1 bg-white text-black hover:bg-[#faf9f6] font-black text-base md:text-lg py-4 px-6 border-4 border-black transition-all flex justify-center items-center gap-2 uppercase tracking-wide shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px]"
-                >
-                  <ArrowLeft size={20} /> Volver a configurar
-                </button>
-              </div>
-              {teams.length === 0 && (
-                <p className="text-center text-xs font-bold text-[#ff3366] mt-3 uppercase tracking-widest">* Necesitas al menos un equipo para empezar a jugar — vuelve a configurar partida</p>
-              )}
-            </div>
+        <main className="max-w-2xl mx-auto px-4 md:px-8 py-8 md:py-12 flex-1 w-full flex flex-col gap-5">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight mb-2">Listo, tu tablero está guardado</h1>
+            <p className="text-base text-[#5c5a54] leading-relaxed">Abre este link en la compu del salón y tu tablero carga al instante. Mándatelo a tu WhatsApp para tenerlo a la mano.</p>
           </div>
+
+          <section className="bg-white rounded-xl border border-[#e6e4df] p-5 md:p-6">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#8a877f] mb-2">1. Link para jugar</h2>
+            <div className="bg-[#fffbd6] border border-[#ede3a1] rounded-lg px-4 py-3 font-mono text-sm md:text-base break-all mb-4">{shareUrl}</div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <a
+                href={whatsappUrl(`Mi tablero de arquitrivia para jugar en clase: ${shareUrl}`)}
+                onClick={() => track('share', { channel: 'whatsapp', link: 'play' })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 rounded-lg bg-[#25D366] hover:bg-[#1fbe5b] text-black border border-black px-4 py-2.5 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle size={16} /> Mándatelo por WhatsApp
+              </a>
+              <button onClick={handleCopyBoardCode} aria-label="Copiar link al portapapeles" className={softBtn}>
+                {codeJustCopied ? <><Check size={16} className="text-[#1f8a4c]" /> ¡Copiado!</> : <><Link size={16} /> Copiar link</>}
+              </button>
+            </div>
+            <a
+              onClick={() => track('share', { channel: 'email', link: 'play' })}
+              href={mailtoUrl('Mi tablero de arquitrivia', `Este es el link de mi tablero para jugar en clase:\n${shareUrl}${editKey ? `\n\nLink PRIVADO para editarlo (no compartir):\n${editUrl}` : ''}`)}
+              className="mt-3 inline-flex items-center gap-1.5 text-sm text-[#5c5a54] underline hover:text-black"
+            >
+              <Mail size={14} /> O mándatelo a tu correo
+            </a>
+          </section>
+
+          {editKey && (
+            <section className="bg-white rounded-xl border border-[#e6e4df] p-5 md:p-6">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#8a877f] mb-2">2. Tu link privado para editar</h2>
+              <p className="text-sm text-[#5c5a54] mb-4">Con este link corriges tus preguntas desde cualquier compu o celular. No lo compartas: quien lo tenga puede cambiar tu tablero.</p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <a
+                  href={whatsappUrl(`Link PRIVADO para editar mi tablero de arquitrivia (no compartir): ${editUrl}`)}
+                  onClick={() => track('share', { channel: 'whatsapp', link: 'edit' })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={softBtn}
+                >
+                  <MessageCircle size={16} /> Guardarlo en mi WhatsApp
+                </a>
+                <button onClick={handleCopyEditLink} className={softBtn}>
+                  {editLinkJustCopied ? <><Check size={16} className="text-[#1f8a4c]" /> ¡Copiado!</> : <><Link size={16} /> Copiar link de edición</>}
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="bg-white rounded-xl border border-[#e6e4df] p-5 md:p-6">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#8a877f] mb-3">{editKey ? '3.' : '2.'} ¿Y ahora?</h2>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={handlePlaySavedBoard}
+                disabled={teams.length === 0}
+                className="flex-1 rounded-lg bg-[#ffe600] text-black border border-black px-4 py-3 font-bold hover:bg-[#ffd900] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                <Play size={16} fill="currentColor" /> Jugar este tablero ahora
+              </button>
+              <button onClick={() => setGameState('editor')} className={softBtn}>
+                Seguir editando
+              </button>
+            </div>
+            {teams.length === 0 && (
+              <p className="text-sm text-[#c8234f] mt-3">Necesitas al menos un equipo para jugar. Agrégalo en la pantalla de equipos.</p>
+            )}
+          </section>
         </main>
-        <Footer />
+        <WorkFooter />
       </div>
     );
   }
